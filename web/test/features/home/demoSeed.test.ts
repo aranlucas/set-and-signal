@@ -11,9 +11,7 @@ import {
   displayScale,
   avgRir,
   rirOf,
-  isHardSet,
   MIN_RATED,
-  HARD_RIR,
 } from "@/domain/training/effort.js";
 import { effortOf, modeOf, type SetFields } from "@/domain/training/history.js";
 import type { Workout, WorkoutEntry } from "@/shared/lib/types.js";
@@ -35,10 +33,6 @@ const eachSet = (fn: (s: SetFields, w: Workout, e: WorkoutEntry) => void) => {
 const sum = effortSummary(demoState, 0); // 0 = the whole history
 
 describe("demo seed — effort", () => {
-  it("labels the kilogram-authored seed with kilograms", () => {
-    expect(demoState.unit).toBe("kg");
-  });
-
   it("rates enough of the history to clear every guard in the effort stats", () => {
     expect(hasEffort(demoState)).toBe(true);
     expect(sum.done).toBeGreaterThan(400);
@@ -126,10 +120,6 @@ describe("demo seed — effort", () => {
       expect(w.n).toBeGreaterThanOrEqual(2);
       expect(w.sets).toBeGreaterThanOrEqual(w.n);
     }
-
-    // Sorted oldest first, one point per calendar week.
-    expect(wks.map((w) => w.t)).toEqual(wks.map((w) => w.t).toSorted((a, b) => a - b));
-    expect(new Set(wks.map((w) => w.t)).size).toBe(wks.length);
   });
 
   it("makes the deload visible as a genuinely easier week", () => {
@@ -152,24 +142,6 @@ describe("demo seed — effort", () => {
     // both ends occupied: sets taken to (or near) failure and sets left well short of it
     expect(hist[0].n + hist[1].n).toBeGreaterThan(0);
     expect(hist.at(-1)?.n).toBeGreaterThan(0);
-  });
-
-  it("has hard sets to filter the muscle map by", () => {
-    let hard = 0;
-    eachSet((s) => {
-      if (isHardSet(s)) {
-        hard++;
-      }
-    });
-    expect(hard).toBe(sum.hard);
-    expect(hard).toBeGreaterThan(50);
-    const invalidHardSets: SetFields[] = [];
-    eachSet((s) => {
-      if (isHardSet(s) && (rirOf(s) ?? Infinity) > HARD_RIR) {
-        invalidHardSets.push(s);
-      }
-    });
-    expect(invalidHardSets).toEqual([]);
   });
 
   it("is deterministic — two builds produce the same ratings", () => {

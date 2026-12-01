@@ -22,7 +22,7 @@ const snapshot = makeFunctionReference<"query", Record<string, never>, unknown>(
 
 const commit = makeFunctionReference<"mutation", CommitValue, null>("training:commit");
 
-export function changesBetween(before: Partial<AppState>, after: Partial<AppState>): Change[] {
+function changesBetween(before: Partial<AppState>, after: Partial<AppState>): Change[] {
   const old = new Map(splitState(before).map((row) => [row.key, row.value]));
   const next = new Map(splitState(after).map((row) => [row.key, row.value]));
 

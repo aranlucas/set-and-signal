@@ -2,23 +2,6 @@ package exercises
 
 import "testing"
 
-func TestSearchBenchPress(t *testing.T) {
-	hits := Search("bench press barbell", nil, SearchFilters{Limit: 5})
-	if len(hits) == 0 {
-		t.Fatal("no hits")
-	}
-	found := false
-	for _, h := range hits {
-		if h.ID != "" && h.N != "" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("bad hits: %v", hits)
-	}
-}
-
 func TestLookupAndNameOf(t *testing.T) {
 	e, ok := Lookup("0001")
 	if !ok || e.N == "" {

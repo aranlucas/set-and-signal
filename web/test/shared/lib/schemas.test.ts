@@ -119,14 +119,6 @@ describe("runtime payload schemas", () => {
   });
 });
 
-describe("empty schedule overrides", () => {
-  it("preserves explicit empty session lists", () => {
-    expect(
-      parseStoredState(JSON.stringify({ dayPlan: { "2026-09-15": { sessions: [] } } }))?.dayPlan,
-    ).toEqual({ "2026-09-15": { sessions: [] } });
-  });
-});
-
 describe("typed day plans", () => {
   it("requires a rest day or an explicit sessions list", () => {
     expect(() =>

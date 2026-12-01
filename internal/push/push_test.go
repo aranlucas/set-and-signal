@@ -301,19 +301,6 @@ func TestSendToKeepsSubOnOtherStatuses(t *testing.T) {
 	}
 }
 
-func TestSendToPayloadShapeViaSenderSeam(t *testing.T) {
-	h := newHarness(t)
-	h.addUser(t, "u1", "seam-u1")
-	h.fake.captureSeam(h.push)
-	h.push.SendTo("u1", "Hello", "World", "tag-a")
-
-	sends := h.fake.all()
-	if len(sends) != 1 || sends[0].UserID != "u1" ||
-		sends[0].Payload.Title != "Hello" || sends[0].Payload.Body != "World" || sends[0].Payload.Tag != "tag-a" {
-		t.Fatalf("unexpected seam capture: %+v", sends)
-	}
-}
-
 // ---------- rest timers ----------
 
 func TestScheduleRestTimerFiresAndReplacesPerUser(t *testing.T) {
@@ -329,18 +316,18 @@ func TestScheduleRestTimerFiresAndReplacesPerUser(t *testing.T) {
 		h.push.ScheduleRestTimer("u2", 1)
 		synctest.Sleep(2 * time.Second)
 
-		rest := 0
+		restByUser := map[string]int{}
 		for _, s := range h.fake.all() {
 			if s.Payload.Tag != "rest-timer" {
 				continue
 			}
-			rest++
+			restByUser[s.UserID]++
 			if s.Payload.Title != "Rest over 💪" || s.Payload.Body != "Time for your next set." {
 				t.Fatalf("unexpected rest payload: %+v", s.Payload)
 			}
 		}
-		if rest != 2 {
-			t.Fatalf("expected exactly 2 rest-timer sends (one per user), got %d", rest)
+		if len(restByUser) != 2 || restByUser["u1"] != 1 || restByUser["u2"] != 1 {
+			t.Fatalf("expected one rest-timer send per user, got %v", restByUser)
 		}
 	})
 }

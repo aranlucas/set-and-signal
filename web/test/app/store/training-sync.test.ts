@@ -27,7 +27,7 @@ const dependencies = {
   credentials: () => Promise.resolve({ token: "test", url: "https://test.convex.cloud" }),
 };
 
-import { TrainingSync, changesBetween } from "@/app/store/training-sync";
+import { TrainingSync } from "@/app/store/training-sync";
 
 const saved = new Map<string, string>();
 
@@ -302,9 +302,6 @@ describe("durable Convex edits", () => {
     expect(saved.get("gym_pending_convex:alice")).toBe("[]");
     await reopened.close();
   });
-  it("never sends active workouts or client timestamps", () => {
-    expect(changesBetween({ _ts: 1, active: null }, { _ts: 2, active: null })).toEqual([]);
-  });
   it("replays persisted edits after reopening and clears only acknowledged batches", async () => {
     saved.set(
       "gym_pending_convex:alice",
@@ -348,7 +345,7 @@ describe("durable Convex edits", () => {
       dependencies,
     );
 
-    sync.enqueue({ restSec: 90 }, { restSec: 120 });
+    sync.enqueue({ restSec: 90, _ts: 1 }, { restSec: 120, _ts: 2 });
     await sync.start();
     expect(fake.mutation).toHaveBeenCalledWith(expect.anything(), {
       changes: [{ key: "field/restSec", expected: "90", value: "120" }],

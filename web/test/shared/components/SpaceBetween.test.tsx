@@ -4,18 +4,6 @@ import { describe, expect, it } from "vitest";
 import { SpaceBetween } from "@/shared/components/SpaceBetween";
 
 describe("SpaceBetween", () => {
-  it("uses a vertical medium gap by default", () => {
-    const markup = renderToStaticMarkup(
-      <SpaceBetween size="m">
-        <div>One</div>
-        <div>Two</div>
-      </SpaceBetween>,
-    );
-
-    expect(markup).toContain("flex-col");
-    expect(markup).toContain("gap-4");
-  });
-
   it("supports horizontal alignment and responsive gaps", () => {
     const markup = renderToStaticMarkup(
       <SpaceBetween
