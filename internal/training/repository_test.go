@@ -231,12 +231,20 @@ func TestPutWorkoutStoresSetsTheWebCanLoad(t *testing.T) {
 	}
 }
 
-func TestPutWorkoutRejectsSetsWithoutAWebShape(t *testing.T) {
+func TestPutWorkoutRejectsInvalidWorkingSets(t *testing.T) {
 	st, repo := openTrainingRepositoryTest(t)
-	for _, set := range []MCPLoggedSet{{Done: true}, {Done: true, W: new(20.0)}, {Done: true, Min: new(20.0)}} {
-		workout := MCPWorkout{ID: "w1", D: "2026-09-01", Entries: []MCPWorkoutEntry{{ID: "3220", Sets: []MCPLoggedSet{set}}}}
+	for _, tc := range []struct {
+		name, exercise string
+		set            MCPLoggedSet
+	}{
+		{"missing metrics", "3220", MCPLoggedSet{Done: true}},
+		{"weight only", "3220", MCPLoggedSet{Done: true, W: new(20.0)}},
+		{"cardio without speed", "3220", MCPLoggedSet{Done: true, Min: new(20.0)}},
+		{"loaded exercise at zero weight", "1760", MCPLoggedSet{Done: true, W: new(0.0), R: new(8.0)}},
+	} {
+		workout := MCPWorkout{ID: "w1", D: "2026-09-01", Entries: []MCPWorkoutEntry{{ID: tc.exercise, Sets: []MCPLoggedSet{tc.set}}}}
 		if _, err := repo.PutWorkout("u1", workout); err == nil {
-			t.Errorf("accepted set %+v", set)
+			t.Errorf("accepted %s", tc.name)
 		}
 	}
 	if raw, _ := st.ReadState("u1"); string(raw) != "null" {

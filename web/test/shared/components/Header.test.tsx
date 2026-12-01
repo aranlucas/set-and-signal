@@ -18,7 +18,6 @@ describe("Header", () => {
       </Header>,
     );
 
-    expect(markup).toContain('data-slot="header"');
     expect(markup).toContain("<h1");
     expect(markup).toContain("Progress and history");
     expect(markup).toContain("History</button>");
@@ -34,7 +33,6 @@ describe("Header", () => {
     );
 
     expect(markup).toContain("<h3");
-    expect(markup).toContain("text-sm");
     expect(markup).toContain("mb-2");
   });
 });

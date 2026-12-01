@@ -591,7 +591,7 @@ export function applyPrescription<T extends LoggedSet>(
 }
 
 /** Copy the fields a policy decided onto a planned exercise. The log is left alone. */
-export function applyPrescriptionToConfig(
+function applyPrescriptionToConfig(
   cfg: ExConfig,
   prescription?: Partial<Prescription> | null,
 ): ExConfig {

@@ -40,14 +40,6 @@ func gobletEntry(weight float64, reps ...float64) MCPWorkoutEntry {
 	}
 }
 
-func TestLinearThreeByEightAddsFivePounds(t *testing.T) {
-	view := aptView(MCPWorkout{D: "2026-08-24", Entries: []MCPWorkoutEntry{gobletEntry(155, 8, 8, 8)}})
-	got := NextProgression(view, aptFullBody().Ex[0], aptFullBody())
-	if got.Kind != "up" || got.Weight == nil || *got.Weight != 160 {
-		t.Fatalf("next after clean 3×8 = %#v", got)
-	}
-}
-
 func TestLinearMissHoldsWeight(t *testing.T) {
 	view := aptView(MCPWorkout{D: "2026-08-24", Entries: []MCPWorkoutEntry{gobletEntry(155, 8, 8, 6)}})
 	got := NextProgression(view, aptFullBody().Ex[0], aptFullBody())
@@ -103,35 +95,6 @@ func TestPrescribeTodayIsNotZeroWhenHistoryExists(t *testing.T) {
 	}
 	if routine.Ex[1].ID != "0289" || routine.Ex[2].ID != "0292" {
 		t.Fatalf("exercise order changed: %#v", routine.Ex)
-	}
-}
-
-func TestPersistRoutineWorkingWeightsDoesNotWipeProgram(t *testing.T) {
-	data := aptView()
-	original := cloneRoutine(data.Routines[0])
-	workout := MCPWorkout{
-		D: "2026-08-24", RoutineID: new("apt-full-body"),
-		Entries: []MCPWorkoutEntry{gobletEntry(155, 8, 8, 8)},
-	}
-	data.Workouts = append(data.Workouts, workout)
-	persistRoutineWorkingWeights(&data, workout)
-	got := data.Routines[0]
-	if got.ID != original.ID || got.Name != original.Name || got.Emoji != original.Emoji {
-		t.Fatalf("routine identity changed: %#v", got)
-	}
-	if len(got.Ex) != 5 {
-		t.Fatalf("exercise list wiped: %#v", got.Ex)
-	}
-	for i, cfg := range original.Ex {
-		if got.Ex[i].ID != cfg.ID || floatPointerValue(got.Ex[i].Sets) != 3 || floatPointerValue(got.Ex[i].Reps) != 8 {
-			t.Fatalf("exercise %d changed beyond weight: before=%#v after=%#v", i, cfg, got.Ex[i])
-		}
-	}
-	if got.Ex[0].Weight == nil || *got.Ex[0].Weight != 160 {
-		t.Fatalf("goblet working weight = %#v", got.Ex[0].Weight)
-	}
-	if got.Ex[1].Weight == nil || *got.Ex[1].Weight != 0 {
-		t.Fatalf("untouched lift should stay at 0: %#v", got.Ex[1].Weight)
 	}
 }
 
@@ -209,13 +172,6 @@ func TestLogExerciseSetsRequiresWeightOnLoadedLifts(t *testing.T) {
 	}
 }
 
-func TestValidateLoadedWorkingSetsRejectsZero(t *testing.T) {
-	err := validateLoadedWorkingSets(MCPWorkout{Entries: []MCPWorkoutEntry{gobletEntry(0, 8, 8, 8)}})
-	if err == nil {
-		t.Fatal("expected rejection of 0×8 working sets")
-	}
-}
-
 func TestBuildHistoryIncludesLastWeightAndHit(t *testing.T) {
 	view := aptView(MCPWorkout{
 		ID: "w1", D: "2026-08-24", Name: "Apartment Full Body", Vol: 3720,
@@ -255,11 +211,23 @@ func TestPutWorkoutPersistsNextWorkingWeight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Routines[0].ID != "apt-full-body" || len(got.Routines[0].Ex) != 5 {
-		t.Fatalf("routine wiped: %#v", got.Routines)
+	if len(got.Routines) != 1 {
+		t.Fatalf("expected one stored routine, got %#v", got.Routines)
 	}
-	if got.Routines[0].Ex[0].Weight == nil || *got.Routines[0].Ex[0].Weight != 160 {
-		t.Fatalf("stored working weight = %#v", got.Routines[0].Ex[0])
+	routine := got.Routines[0]
+	if routine.ID != "apt-full-body" || routine.Name != "Apartment Full Body" || routine.Emoji != "dumbbell" || len(routine.Ex) != 5 {
+		t.Fatalf("routine changed beyond working weights: %#v", routine)
+	}
+	for i, id := range []string{"1760", "0289", "0292", "1459", "0426"} {
+		exercise := routine.Ex[i]
+		wantWeight := 0.0
+		if i == 0 {
+			wantWeight = 160
+		}
+		if exercise.ID != id || exercise.Sets == nil || *exercise.Sets != 3 || exercise.Reps == nil || *exercise.Reps != 8 ||
+			exercise.Weight == nil || *exercise.Weight != wantWeight {
+			t.Errorf("exercise %d = %#v, want %s at 3×8 with weight %g", i, exercise, id, wantWeight)
+		}
 	}
 }
 

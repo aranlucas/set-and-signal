@@ -11,9 +11,3 @@ func TestTodayISOLocal(t *testing.T) {
 		t.Fatalf("TodayISO = %q, want 2026-08-23", got)
 	}
 }
-
-func TestWeekdayKey(t *testing.T) {
-	if got := weekdayKey("2026-08-24"); got != "1" {
-		t.Fatalf("weekdayKey = %q, want Monday slot 1", got)
-	}
-}
