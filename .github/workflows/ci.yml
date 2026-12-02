@@ -116,7 +116,10 @@ jobs:
         with:
           require-lockfile: true
       - run: pnpm --dir web instructions:generate
-      - run: pnpm exec e2e-web install chromium --with-deps
+      # GitHub's Ubuntu image already includes the libraries for this headless journey.
+      # Minimal local runners also need Playwright to provision the system libraries.
+      - name: Install Chromium
+        run: pnpm exec e2e-web install chromium ${{ runner.environment != 'github-hosted' && '--with-deps' || '' }}
       - run: pnpm exec e2e run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() }}
