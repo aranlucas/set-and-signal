@@ -1,8 +1,9 @@
+import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { Check, CloudOff, RefreshCw, ArrowUpRight, Smartphone } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "@/app/store/useStore";
-import type { SyncConflict } from "@/app/store/training-sync";
+import type { SyncPhase, SyncConflict } from "@/app/store/training-sync";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -19,26 +20,11 @@ export default function SyncStatus() {
   const user = useStore((state) => state.user);
   const status = useStore((state) => state.syncStatus);
   const pull = useStore((state) => state.pullState);
-  const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine);
+  const online = useSyncConnection(pull);
   const [open, setOpen] = useState(false);
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    const connected = () => {
-      setOnline(true);
-      void pull().catch(() => {});
-    };
-
-    const disconnected = () => setOnline(false);
-    window.addEventListener("online", connected);
-    window.addEventListener("offline", disconnected);
-
-    return () => {
-      window.removeEventListener("online", connected);
-      window.removeEventListener("offline", disconnected);
-    };
-  }, [pull]);
   const phase = online ? status.phase : "offline";
 
   const retry = async () => {
@@ -92,73 +78,19 @@ export default function SyncStatus() {
     }
   };
 
-  const label = !user
-    ? t("sync.deviceOnly", "Saved on this device")
-    : phase === "offline"
-      ? t("sync.offline", "Offline · changes saved on this device")
-      : phase === "conflict"
-        ? t("sync.conflict", "Changes to review")
-        : phase === "error"
-          ? t("sync.error", "Changes haven’t synced")
-          : phase === "loading"
-            ? t("sync.loading", "Connecting…")
-            : phase === "saving"
-              ? t("sync.saving", "Saving…")
-              : t("sync.saved", "Saved");
+  const canResolve = !busy && conflicts.length > 0 && !error;
 
   return (
     <>
-      <div className="record-status">
-        <span className="min-w-0 truncate" title={user?.name}>
-          {user ? user.name : t("sync.localProfile", "Local training log")}
-        </span>
-        <output className="flex min-w-0 items-center gap-1.5 text-right">
-          {!user ? (
-            <Smartphone size={14} />
-          ) : phase === "saved" ? (
-            <Check size={14} className="text-system-blue" />
-          ) : phase === "offline" ? (
-            <CloudOff size={14} />
-          ) : (
-            <RefreshCw size={14} />
-          )}
-          {label}
-        </output>
-      </div>
+      <SyncIndicator phase={phase} />
       {user && (phase === "conflict" || phase === "error" || phase === "offline") && (
-        <div className="mb-5 border-b border-border pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
-              {phase === "conflict"
-                ? t(
-                    "sync.explanation",
-                    "An item changed on another device. Keep training; your edits are preserved until you review them.",
-                  )
-                : t(
-                    "sync.pendingExplanation",
-                    "Keep training here. Reconnect to save changes to your account.",
-                  )}
-            </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => void (phase === "conflict" ? review() : retry())}
-            >
-              {phase === "conflict"
-                ? t("sync.review", "Review changes")
-                : busy
-                  ? t("sync.retrying", "Connecting…")
-                  : t("sync.retry", "Try again")}
-              <ArrowUpRight size={16} />
-            </Button>
-          </div>
-          {error && !open && (
-            <p role="alert" className="mt-2 text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </div>
+        <SyncRecoveryNotice
+          phase={phase}
+          busy={busy}
+          review={review}
+          retry={retry}
+          error={open ? "" : error}
+        />
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-dvh overflow-y-auto sm:max-w-2xl">
@@ -230,17 +162,10 @@ export default function SyncStatus() {
             </div>
           )}
           <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-            <Button
-              disabled={busy || !conflicts.length || !!error}
-              onClick={() => void resolve("local")}
-            >
+            <Button disabled={!canResolve} onClick={() => void resolve("local")}>
               {t("sync.keepLocal", "Keep my version")}
             </Button>
-            <Button
-              variant="outline"
-              disabled={busy || !conflicts.length || !!error}
-              onClick={() => void resolve("remote")}
-            >
+            <Button variant="outline" disabled={!canResolve} onClick={() => void resolve("remote")}>
               {t("sync.keepRemote", "Keep the other version")}
             </Button>
             <Button variant="ghost" onClick={() => useStore.getState().saveRecovery()}>
@@ -251,4 +176,121 @@ export default function SyncStatus() {
       </Dialog>
     </>
   );
+}
+
+function syncLabel(t: TFunction, phase: SyncPhase | "local") {
+  switch (phase) {
+    case "local":
+      return t("sync.deviceOnly", "Saved on this device");
+    case "offline":
+      return t("sync.offline", "Offline · changes saved on this device");
+    case "conflict":
+      return t("sync.conflict", "Changes to review");
+    case "error":
+      return t("sync.error", "Changes haven’t synced");
+    case "loading":
+      return t("sync.loading", "Connecting…");
+    case "saving":
+      return t("sync.saving", "Saving…");
+    case "saved":
+      return t("sync.saved", "Saved");
+  }
+}
+
+type SyncIndicatorProps = {
+  phase: SyncPhase;
+};
+
+function SyncIndicator({ phase }: SyncIndicatorProps) {
+  const { t } = useTranslation();
+  const user = useStore((state) => state.user);
+
+  return (
+    <div className="record-status">
+      <span className="min-w-0 truncate" title={user?.name}>
+        {user ? user.name : t("sync.localProfile", "Local training log")}
+      </span>
+      <output className="flex min-w-0 items-center gap-1.5 text-right">
+        {!user ? (
+          <Smartphone size={14} />
+        ) : phase === "saved" ? (
+          <Check size={14} className="text-system-blue" />
+        ) : phase === "offline" ? (
+          <CloudOff size={14} />
+        ) : (
+          <RefreshCw size={14} />
+        )}
+        {syncLabel(t, user ? phase : "local")}
+      </output>
+    </div>
+  );
+}
+
+type SyncRecoveryNoticeProps = {
+  phase: SyncPhase;
+  busy: boolean;
+  review: () => Promise<void>;
+  retry: () => Promise<void>;
+  error: string;
+};
+
+function SyncRecoveryNotice({ phase, busy, review, retry, error }: SyncRecoveryNoticeProps) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="mb-5 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
+          {phase === "conflict"
+            ? t(
+                "sync.explanation",
+                "An item changed on another device. Keep training; your edits are preserved until you review them.",
+              )
+            : t(
+                "sync.pendingExplanation",
+                "Keep training here. Reconnect to save changes to your account.",
+              )}
+        </p>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onClick={() => void (phase === "conflict" ? review() : retry())}
+        >
+          {phase === "conflict"
+            ? t("sync.review", "Review changes")
+            : busy
+              ? t("sync.retrying", "Connecting…")
+              : t("sync.retry", "Try again")}
+          <ArrowUpRight size={16} />
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function useSyncConnection(pull: () => Promise<void>) {
+  const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine);
+  useEffect(() => {
+    const connected = () => {
+      setOnline(true);
+      void pull().catch(() => {});
+    };
+
+    const disconnected = () => setOnline(false);
+    window.addEventListener("online", connected);
+    window.addEventListener("offline", disconnected);
+
+    return () => {
+      window.removeEventListener("online", connected);
+      window.removeEventListener("offline", disconnected);
+    };
+  }, [pull]);
+
+  return online;
 }

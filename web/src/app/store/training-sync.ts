@@ -315,23 +315,21 @@ export class TrainingSync {
       return;
     }
 
-    while (this.queue.length && !this.closed) {
-      const changes = this.queue[0];
+    const changes = this.queue[0];
 
-      if (!changes) {
-        break;
-      }
-
-      // Each batch assumes the preceding batch committed; parallel writes break revisions.
-      // eslint-disable-next-line no-await-in-loop
+    if (changes) {
+      // Each batch assumes the preceding batch committed. flush drains the next batch after acknowledgment.
       await client.mutation(commit, { changes });
 
       if (this.closed) {
         return;
       }
 
-      // Replaying a committed batch is safe; forgetting an unpersisted acknowledgment is not.
       this.persistQueue(this.queue.slice(1));
+
+      if (this.queue.length) {
+        return;
+      }
     }
 
     const value = await client.query(snapshot, {});

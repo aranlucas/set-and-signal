@@ -1,3 +1,4 @@
+import type { AppState } from "@/shared/lib/types";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
@@ -52,148 +53,7 @@ export default function Stats() {
     onCalendarDay: (iso, workouts) => setActiveSheet({ kind: "calendar-day", iso, workouts }),
   };
 
-  const [rangeDays, setRangeDays] = useState<StatsRange>("90");
-  const rangeDayCount = Number(rangeDays);
-  const [exId, setExId] = useState<string | null>(null);
-  const [exMetric, setExMetric] = useState<StatsMetric>("top");
-  const [now] = useState(() => Date.now());
   const anyEffort = hasEffort(appState);
-  const kind = displayScale(appState);
-  const hd = scaleName(kind);
-
-  // Same collapse as EffortCard: every rir reaching toScale here is known-rated.
-  const scaled = (rir: number) => {
-    const v = toScale(kind, rir);
-
-    return v == null ? 0 : v;
-  };
-
-  const bwPts = appState.bodyweight.flatMap((bodyweight) => {
-    const timestamp = bodyweight.t || new Date(bodyweight.d).getTime();
-
-    return rangeDayCount === 0 || timestamp > now - rangeDayCount * 86400000
-      ? [{ t: timestamp, y: bodyweight.w, d: bodyweight.d }]
-      : [];
-  });
-
-  // Deleted custom exercises still have a useful history name in their snapshot. Keep them in
-  // the picker instead of reducing a real progression curve to an opaque id after deletion.
-  const historicalNames = new Map<string, string>();
-
-  for (const workout of appState.workouts) {
-    for (const entry of workout.entries) {
-      const name = entry.muscleSnapshot?.n;
-
-      if (name && !historicalNames.has(entry.id)) {
-        historicalNames.set(entry.id, name);
-      }
-    }
-  }
-
-  const exerciseName = (id: string) => EXIDX[id]?.n || historicalNames.get(id) || id;
-
-  const exHist = [...new Set(appState.workouts.flatMap((w) => w.entries.map((e) => e.id)))]
-    .filter((id) => EXIDX[id] || historicalNames.has(id))
-    .toSorted((a, b) => exerciseName(a).localeCompare(exerciseName(b)) || a.localeCompare(b));
-
-  const curEx = exId && exHist.includes(exId) ? exId : exHist[0] || null;
-
-  // How this exercise was logged most recently decides what the curve means: top weight,
-  // longest hold or top speed. Sets logged in another mode lack the field and score 0, so a
-  // switched exercise drops its old points instead of mixing seconds into a weight chart.
-  const curMode = curEx
-    ? (() => {
-        for (let i = appState.workouts.length - 1; i >= 0; i--) {
-          const en = appState.workouts[i].entries.find((e) => e.id === curEx);
-
-          if (en) {
-            return modeOf({ ...en.target, id: curEx });
-          }
-        }
-
-        return modeOf({ id: curEx });
-      })()
-    : "reps";
-
-  const curCardio = curMode === "cardio";
-  const curTimed = curMode === "time";
-  const exUnit = curCardio ? "km/h" : curTimed ? "s" : appState.unit;
-  const exPts: ExercisePoint[] = [];
-  let exList = exPts;
-  let exBest = 0;
-
-  if (curEx) {
-    for (const w of appState.workouts) {
-      const en = w.entries.find((e) => e.id === curEx);
-
-      if (!en) {
-        continue;
-      }
-
-      const doneSets = en.sets.filter((s) => s.done && !isWarmup(s));
-
-      const mx = Math.max(
-        0,
-        ...doneSets.map(loggedMetric),
-        curCardio || curTimed ? 0 : en.topW || 0,
-      );
-
-      if (mx <= 0) {
-        continue;
-      }
-
-      exPts.push({ t: w.start, y: mx, d: w.d, sets: doneSets, target: en.target ?? null });
-
-      if (mx > exBest) {
-        exBest = mx;
-      }
-    }
-
-    exList = exPts.slice(-5).toReversed();
-  }
-
-  // Estimated 1RM (issue #18) — only reps-mode training produces one, so cardio and timed
-  // work simply have no points and the toggle stays hidden.
-  const e1Pts = curEx ? e1rmSeries(appState, curEx) : [];
-  const e1Best = curEx ? best1RM(appState, curEx) : null;
-  const showE1 = e1Pts.length > 0;
-  // Effort on this exercise, per session. It rides on the top-set curve as well as having a
-  // curve of its own, because the two only mean something together: the same weight moved
-  // with more left in the tank is progress a weight-only chart draws as a flat line.
-  const exRir = exPts.map((p) => avgRir(p.sets.map(ratingOf)));
-  const showEff = exRir.filter((v) => v != null).length >= 3;
-
-  const effPts = exPts.flatMap((p, i) => {
-    const r = exRir[i];
-
-    return r == null ? [] : [{ t: p.t, y: scaled(r), d: p.d }];
-  });
-
-  const onE1 = showE1 && exMetric === "e1rm";
-  const onEff = showEff && exMetric === "effort";
-
-  const topPts = exPts.map((p, i) => {
-    const r = exRir[i];
-
-    return {
-      t: p.t,
-      y: p.y,
-      d: p.d,
-      // 0 RIR (nothing left) is a full dot, 4+ a faint one; unrated sessions keep the plain line.
-      m: r == null ? null : 1 - Math.min(4, Math.max(0, r)) / 4,
-      note: r == null ? undefined : hd + " " + fmtNum(scaled(r)),
-    };
-  });
-
-  const exOpts: ExOptsValue[] = [{ value: "top", label: t("progression.topSet", "Top set") }];
-
-  if (showE1) {
-    exOpts.push({ value: "e1rm", label: t("progression.est1rm", "Est. 1RM") });
-  }
-
-  if (showEff) {
-    exOpts.push({ value: "effort", label: t("stats.effort.effort", "Effort") });
-  }
 
   return (
     <>
@@ -201,33 +61,7 @@ export default function Stats() {
 
       {appState.workouts.length > 0 && <MuscleBalance appState={appState} />}
       {anyEffort && <EffortCard appState={appState} />}
-      <ProgressCards
-        appState={appState}
-        rangeDays={rangeDays}
-        setRangeDays={setRangeDays}
-        bwPts={bwPts}
-        exHist={exHist}
-        curEx={curEx}
-        setExId={setExId}
-        exOpts={exOpts}
-        setExMetric={setExMetric}
-        onE1={onE1}
-        onEff={onEff}
-        effPts={effPts}
-        topPts={topPts}
-        e1Pts={e1Pts}
-        kind={kind}
-        hd={hd}
-        exUnit={exUnit}
-        exList={exList}
-        exBest={exBest}
-        e1Best={e1Best}
-        curCardio={curCardio}
-        curTimed={curTimed}
-        showEff={showEff}
-        exerciseName={exerciseName}
-        onSheet={setActiveSheet}
-      />
+      <TrainingProgress appState={appState} onSheet={setActiveSheet} />
 
       {appState.workouts.length > 0 && (
         <>
@@ -287,5 +121,203 @@ export default function Stats() {
         </SheetContent>
       </Sheet>
     </>
+  );
+}
+
+function exerciseHistory(appState: AppState, exId: string | null) {
+  // Deleted custom exercises still have a useful history name in their snapshot. Keep them in
+  // the picker instead of reducing a real progression curve to an opaque id after deletion.
+  const historicalNames = new Map<string, string>();
+
+  for (const workout of appState.workouts) {
+    for (const entry of workout.entries) {
+      const name = entry.muscleSnapshot?.n;
+
+      if (name && !historicalNames.has(entry.id)) {
+        historicalNames.set(entry.id, name);
+      }
+    }
+  }
+
+  const exerciseName = (id: string) => EXIDX[id]?.n || historicalNames.get(id) || id;
+
+  const exHist = [...new Set(appState.workouts.flatMap((w) => w.entries.map((e) => e.id)))]
+    .filter((id) => EXIDX[id] || historicalNames.has(id))
+    .toSorted((a, b) => exerciseName(a).localeCompare(exerciseName(b)) || a.localeCompare(b));
+
+  const curEx = exId && exHist.includes(exId) ? exId : exHist[0] || null;
+
+  return { curEx, exHist, exerciseName };
+}
+
+function exerciseProgress(appState: AppState, curEx: string | null) {
+  // How this exercise was logged most recently decides what the curve means: top weight,
+  // longest hold or top speed. Sets logged in another mode lack the field and score 0, so a
+  // switched exercise drops its old points instead of mixing seconds into a weight chart.
+  const curMode = curEx
+    ? (() => {
+        for (let i = appState.workouts.length - 1; i >= 0; i--) {
+          const en = appState.workouts[i].entries.find((e) => e.id === curEx);
+
+          if (en) {
+            return modeOf({ ...en.target, id: curEx });
+          }
+        }
+
+        return modeOf({ id: curEx });
+      })()
+    : "reps";
+
+  const curCardio = curMode === "cardio";
+  const curTimed = curMode === "time";
+  const exUnit = curCardio ? "km/h" : curTimed ? "s" : appState.unit;
+  const exPts: ExercisePoint[] = [];
+  let exList = exPts;
+  let exBest = 0;
+
+  if (curEx) {
+    for (const w of appState.workouts) {
+      const en = w.entries.find((e) => e.id === curEx);
+
+      if (!en) {
+        continue;
+      }
+
+      const doneSets = en.sets.filter((s) => s.done && !isWarmup(s));
+
+      const mx = Math.max(
+        0,
+        ...doneSets.map(loggedMetric),
+        curCardio || curTimed ? 0 : en.topW || 0,
+      );
+
+      if (mx <= 0) {
+        continue;
+      }
+
+      exPts.push({ t: w.start, y: mx, d: w.d, sets: doneSets, target: en.target ?? null });
+
+      if (mx > exBest) {
+        exBest = mx;
+      }
+    }
+
+    exList = exPts.slice(-5).toReversed();
+  }
+
+  return { curCardio, curTimed, exUnit, exPts, exList, exBest };
+}
+
+function effortSeries(exPts: ExercisePoint[], kind: ReturnType<typeof displayScale>, hd: string) {
+  // Same collapse as EffortCard: every rir reaching toScale here is known-rated.
+  const scaled = (rir: number) => {
+    const v = toScale(kind, rir);
+
+    return v == null ? 0 : v;
+  };
+
+  // Effort on this exercise, per session. It rides on the top-set curve as well as having a
+  // curve of its own, because the two only mean something together: the same weight moved
+  // with more left in the tank is progress a weight-only chart draws as a flat line.
+  const exRir = exPts.map((p) => avgRir(p.sets.map(ratingOf)));
+  const showEff = exRir.filter((v) => v != null).length >= 3;
+
+  const effPts = exPts.flatMap((p, i) => {
+    const r = exRir[i];
+
+    return r == null ? [] : [{ t: p.t, y: scaled(r), d: p.d }];
+  });
+
+  const topPts = exPts.map((p, i) => {
+    const r = exRir[i];
+
+    return {
+      t: p.t,
+      y: p.y,
+      d: p.d,
+      // 0 RIR (nothing left) is a full dot, 4+ a faint one; unrated sessions keep the plain line.
+      m: r == null ? null : 1 - Math.min(4, Math.max(0, r)) / 4,
+      note: r == null ? undefined : hd + " " + fmtNum(scaled(r)),
+    };
+  });
+
+  return { showEff, effPts, topPts };
+}
+
+type TrainingProgressProps = {
+  appState: AppState;
+  onSheet: (sheet: StatsSheet) => void;
+};
+
+function TrainingProgress({ appState, onSheet }: TrainingProgressProps) {
+  const { t } = useTranslation();
+  const [rangeDays, setRangeDays] = useState<StatsRange>("90");
+  const rangeDayCount = Number(rangeDays);
+  const [exId, setExId] = useState<string | null>(null);
+  const [exMetric, setExMetric] = useState<StatsMetric>("top");
+  const [now] = useState(() => Date.now());
+
+  const kind = displayScale(appState);
+  const hd = scaleName(kind);
+
+  const bwPts = appState.bodyweight.flatMap((bodyweight) => {
+    const timestamp = bodyweight.t || new Date(bodyweight.d).getTime();
+
+    return rangeDayCount === 0 || timestamp > now - rangeDayCount * 86400000
+      ? [{ t: timestamp, y: bodyweight.w, d: bodyweight.d }]
+      : [];
+  });
+
+  const { curEx, exHist, exerciseName } = exerciseHistory(appState, exId);
+  const { curCardio, curTimed, exUnit, exPts, exList, exBest } = exerciseProgress(appState, curEx);
+
+  // Estimated 1RM (issue #18) — only reps-mode training produces one, so cardio and timed
+  // work simply have no points and the toggle stays hidden.
+  const e1Pts = curEx ? e1rmSeries(appState, curEx) : [];
+  const e1Best = curEx ? best1RM(appState, curEx) : null;
+  const showE1 = e1Pts.length > 0;
+  const { showEff, effPts, topPts } = effortSeries(exPts, kind, hd);
+
+  const onE1 = showE1 && exMetric === "e1rm";
+  const onEff = showEff && exMetric === "effort";
+
+  const exOpts: ExOptsValue[] = [{ value: "top", label: t("progression.topSet", "Top set") }];
+
+  if (showE1) {
+    exOpts.push({ value: "e1rm", label: t("progression.est1rm", "Est. 1RM") });
+  }
+
+  if (showEff) {
+    exOpts.push({ value: "effort", label: t("stats.effort.effort", "Effort") });
+  }
+
+  return (
+    <ProgressCards
+      appState={appState}
+      rangeDays={rangeDays}
+      setRangeDays={setRangeDays}
+      bwPts={bwPts}
+      exHist={exHist}
+      curEx={curEx}
+      setExId={setExId}
+      exOpts={exOpts}
+      setExMetric={setExMetric}
+      onE1={onE1}
+      onEff={onEff}
+      effPts={effPts}
+      topPts={topPts}
+      e1Pts={e1Pts}
+      kind={kind}
+      hd={hd}
+      exUnit={exUnit}
+      exList={exList}
+      exBest={exBest}
+      e1Best={e1Best}
+      curCardio={curCardio}
+      curTimed={curTimed}
+      showEff={showEff}
+      exerciseName={exerciseName}
+      onSheet={onSheet}
+    />
   );
 }
