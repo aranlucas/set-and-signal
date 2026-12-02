@@ -26,9 +26,6 @@ function SettingsContent() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useStore((state) => state.user);
-  const setUser = useStore((state) => state.setUser);
-  const pullState = useStore((state) => state.pullState);
-  const resetDemo = useStore((state) => state.resetDemo);
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [effortHelpOpen, setEffortHelpOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmDialogOptions | null>(null);
@@ -41,21 +38,6 @@ function SettingsContent() {
   };
 
   const requestConfirmation = (options: ConfirmDialogOptions) => setConfirmation(options);
-
-  const signInHere = async () => {
-    try {
-      const u = await passkeyLogin();
-      setUser(u);
-      await pullState();
-      toast(t("account.welcomeBack", "Welcome back, {{name}}", { name: u.name }));
-    } catch (e) {
-      if (e instanceof Error && e.name !== "NotAllowedError" && e.name !== "AbortError") {
-        toast(e.message || t("account.signFailed", "Sign-in failed"));
-      } else if (!(e instanceof Error)) {
-        toast(t("account.signFailed", "Sign-in failed"));
-      }
-    }
-  };
 
   return (
     <div className="mx-auto w-full max-w-160">
@@ -83,106 +65,10 @@ function SettingsContent() {
               : t("settings.account", "Account")
         }
       >
-        {MOBILE ? (
-          <>
-            <Row
-              icon="lock"
-              iconTint="var(--primary)"
-              title={t("mobile.allDataStaysPhone", "All data stays on this phone")}
-              subtitle={t(
-                "mobile.noAccountNoCloudBack",
-                "No account, no cloud — back it up anytime with Export below.",
-              )}
-            />
-            <Row
-              icon="rocket"
-              iconTint="var(--system-indigo)"
-              title={t("account.selfHostTitle", "Self-host Set & Signal")}
-              subtitle={t(
-                "account.selfHostDescription",
-                "Passkey sign-in, sync across your devices, your own data.",
-              )}
-              accessory="chevron"
-              onClick={() => window.open(REPO, "_blank", "noopener")}
-            />
-          </>
-        ) : DEMO ? (
-          <>
-            <Row
-              icon="sparkles"
-              iconTint="var(--primary)"
-              title={t("account.demo.activeTitle", "You’re in the demo")}
-              subtitle={t(
-                "account.demo.activeDescription",
-                "Example data, stored only in this browser — change anything you like.",
-              )}
-            />
-            <Row
-              icon="reset"
-              iconTint="var(--system-blue)"
-              title={t("account.demo.reset", "Reset demo data")}
-              accessory="chevron"
-              onClick={() =>
-                requestConfirmation({
-                  title: t("account.demo.resetPrompt", "Reset demo data?"),
-                  description: t(
-                    "account.demo.resetDescription",
-                    "Puts the example plan, workouts and weigh-ins back the way they started.",
-                  ),
-                  confirmLabel: t("common.reset", "Reset"),
-                  onConfirm: async () => {
-                    await resetDemo();
-                    void navigate({ to: "/home" }).catch(console.error);
-                    toast(t("account.demo.resetSuccess", "Demo data reset"));
-                  },
-                })
-              }
-            />
-            <Row
-              icon="rocket"
-              iconTint="var(--system-indigo)"
-              title={t("account.selfHostTitle", "Self-host Set & Signal")}
-              subtitle={t(
-                "account.selfHostDescription",
-                "Passkey sign-in, sync across your devices, your own data.",
-              )}
-              accessory="chevron"
-              onClick={() => window.open(REPO, "_blank", "noopener")}
-            />
-          </>
-        ) : user ? (
-          <UserRows requestConfirmation={requestConfirmation} />
-        ) : webauthnOK() ? (
-          <>
-            <Row
-              icon="sparkles"
-              iconTint="var(--primary)"
-              title={t("settings.createPasskeyProfile", "Create passkey profile")}
-              subtitle={t(
-                "account.dataSeparationDescription",
-                "Keeps your data safe and separate per person.",
-              )}
-              accessory="chevron"
-              onClick={() => setRegistrationOpen(true)}
-            />
-            <Row
-              icon="person"
-              iconTint="var(--system-blue)"
-              title={t("account.signPasskey", "Sign in with passkey")}
-              accessory="chevron"
-              onClick={() => void signInHere()}
-            />
-          </>
-        ) : (
-          <Row
-            icon="lock"
-            iconTint="var(--system-grey)"
-            title={t(
-              "settings.passkeysNotSupportedBrowser",
-              "Passkeys not supported in this browser.",
-            )}
-          />
-        )}
+        <AccountRows
+          requestConfirmation={requestConfirmation}
+          onRegister={() => setRegistrationOpen(true)}
+        />
       </Section>
       {!user && !DEMO && !MOBILE && (
         <p className="-mt-4.5 mb-5.5 px-1 pt-2 text-sm leading-snug text-foreground/60">
@@ -237,4 +123,150 @@ function SettingsContent() {
 
 export default function Settings() {
   return <SettingsContent />;
+}
+
+function usePasskeySignIn() {
+  const { t } = useTranslation();
+  const setUser = useStore((state) => state.setUser);
+  const pullState = useStore((state) => state.pullState);
+
+  return async () => {
+    try {
+      const u = await passkeyLogin();
+      setUser(u);
+      await pullState();
+      toast(t("account.welcomeBack", "Welcome back, {{name}}", { name: u.name }));
+    } catch (e) {
+      if (e instanceof Error && e.name !== "NotAllowedError" && e.name !== "AbortError") {
+        toast(e.message || t("account.signFailed", "Sign-in failed"));
+      } else if (!(e instanceof Error)) {
+        toast(t("account.signFailed", "Sign-in failed"));
+      }
+    }
+  };
+}
+
+type AccountRowsProps = {
+  requestConfirmation: (options: ConfirmDialogOptions) => void;
+  onRegister: () => void;
+};
+
+function AccountRows({ requestConfirmation, onRegister }: AccountRowsProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const user = useStore((state) => state.user);
+  const resetDemo = useStore((state) => state.resetDemo);
+  const signInHere = usePasskeySignIn();
+
+  if (MOBILE) {
+    return (
+      <>
+        <Row
+          icon="lock"
+          iconTint="var(--primary)"
+          title={t("mobile.allDataStaysPhone", "All data stays on this phone")}
+          subtitle={t(
+            "mobile.noAccountNoCloudBack",
+            "No account, no cloud — back it up anytime with Export below.",
+          )}
+        />
+        <Row
+          icon="rocket"
+          iconTint="var(--system-indigo)"
+          title={t("account.selfHostTitle", "Self-host Set & Signal")}
+          subtitle={t(
+            "account.selfHostDescription",
+            "Passkey sign-in, sync across your devices, your own data.",
+          )}
+          accessory="chevron"
+          onClick={() => window.open(REPO, "_blank", "noopener")}
+        />
+      </>
+    );
+  }
+
+  if (DEMO) {
+    return (
+      <>
+        <Row
+          icon="sparkles"
+          iconTint="var(--primary)"
+          title={t("account.demo.activeTitle", "You’re in the demo")}
+          subtitle={t(
+            "account.demo.activeDescription",
+            "Example data, stored only in this browser — change anything you like.",
+          )}
+        />
+        <Row
+          icon="reset"
+          iconTint="var(--system-blue)"
+          title={t("account.demo.reset", "Reset demo data")}
+          accessory="chevron"
+          onClick={() =>
+            requestConfirmation({
+              title: t("account.demo.resetPrompt", "Reset demo data?"),
+              description: t(
+                "account.demo.resetDescription",
+                "Puts the example plan, workouts and weigh-ins back the way they started.",
+              ),
+              confirmLabel: t("common.reset", "Reset"),
+              onConfirm: async () => {
+                await resetDemo();
+                void navigate({ to: "/home" }).catch(console.error);
+                toast(t("account.demo.resetSuccess", "Demo data reset"));
+              },
+            })
+          }
+        />
+        <Row
+          icon="rocket"
+          iconTint="var(--system-indigo)"
+          title={t("account.selfHostTitle", "Self-host Set & Signal")}
+          subtitle={t(
+            "account.selfHostDescription",
+            "Passkey sign-in, sync across your devices, your own data.",
+          )}
+          accessory="chevron"
+          onClick={() => window.open(REPO, "_blank", "noopener")}
+        />
+      </>
+    );
+  }
+
+  if (user) {
+    return <UserRows requestConfirmation={requestConfirmation} />;
+  }
+
+  if (webauthnOK()) {
+    return (
+      <>
+        <Row
+          icon="sparkles"
+          iconTint="var(--primary)"
+          title={t("settings.createPasskeyProfile", "Create passkey profile")}
+          subtitle={t(
+            "account.dataSeparationDescription",
+            "Keeps your data safe and separate per person.",
+          )}
+          accessory="chevron"
+          onClick={onRegister}
+        />
+        <Row
+          icon="person"
+          iconTint="var(--system-blue)"
+          title={t("account.signPasskey", "Sign in with passkey")}
+          accessory="chevron"
+          onClick={() => void signInHere()}
+        />
+      </>
+    );
+  }
+
+  return (
+    <Row
+      icon="lock"
+      iconTint="var(--system-grey)"
+      title={t("settings.passkeysNotSupportedBrowser", "Passkeys not supported in this browser.")}
+    />
+  );
 }

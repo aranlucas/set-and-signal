@@ -18,16 +18,7 @@ import Icon from "@/shared/components/Icon";
 import { SpaceBetween } from "@/shared/components/SpaceBetween";
 import { glyphOf } from "@/domain/exercises/glyphs";
 import { Button } from "@/shared/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/shared/ui/alert-dialog";
+import ConfirmDialog from "@/shared/components/ConfirmDialog";
 import { Input } from "@/shared/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { SelectRow } from "@/shared/components/SelectRow";
@@ -181,7 +172,11 @@ export default function RoutineEdit() {
             {...register("name")}
             onBlur={() => void handleSubmit(saveName)()}
             onKeyDown={(event) => {
-              if (event.key === "Enter") {
+              if (
+                event.key === "Enter" &&
+                !event.nativeEvent.isComposing &&
+                event.nativeEvent.keyCode !== 229
+              ) {
                 event.preventDefault();
                 event.currentTarget.blur();
               }
@@ -292,49 +287,7 @@ export default function RoutineEdit() {
                 { routine: routine.name },
               ),
               onConfirm: () => {
-                update((s) => {
-                  s.routines = s.routines.filter((x) => x.id !== id);
-
-                  for (const weekdayKey of Object.keys(s.week)) {
-                    const weekday = weekdayFromNumber(Number(weekdayKey));
-
-                    if (weekday == null) {
-                      continue;
-                    }
-
-                    const sessions = s.week[weekday];
-
-                    if (!sessions?.length) {
-                      continue;
-                    }
-
-                    const next = sessions.filter((session) => session.routineId !== id);
-
-                    if (next.length) {
-                      s.week[weekday] = next;
-                    } else {
-                      delete s.week[weekday];
-                    }
-                  }
-
-                  for (const k of Object.keys(s.dayPlan)) {
-                    const entry = s.dayPlan[k];
-
-                    if (!entry || entry.rest || !entry.sessions?.length) {
-                      continue;
-                    }
-
-                    const next = (entry.sessions ?? []).filter(
-                      (session) => session.routineId !== id,
-                    );
-
-                    if (!next.length) {
-                      delete s.dayPlan[k];
-                    } else {
-                      s.dayPlan[k] = { sessions: next };
-                    }
-                  }
-                });
+                update((draft) => removeRoutineFromPlan(draft, id));
                 void nav({ to: "/plan" }).catch(console.error);
               },
             })
@@ -349,34 +302,21 @@ export default function RoutineEdit() {
         closeSheet={closeSheet}
         setConfirmation={setConfirmation}
       />
-      <AlertDialog
-        open={confirmation !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setConfirmation(null);
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmation?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmation?.message}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("common.cancel", "Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                const onConfirm = confirmation?.onConfirm;
-                setConfirmation(null);
-                onConfirm?.();
-              }}
-            >
-              {t("common.delete", "Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmation && (
+        <ConfirmDialog
+          open
+          danger
+          title={confirmation.title}
+          description={confirmation.message}
+          confirmLabel={t("common.delete", "Delete")}
+          onConfirm={confirmation.onConfirm}
+          onOpenChange={(open) => {
+            if (!open) {
+              setConfirmation(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -634,4 +574,46 @@ function RoutineSheet({ sheet, setSheet, closeSheet, setConfirmation }: RoutineS
       </SheetContent>
     </Sheet>
   );
+}
+
+function removeRoutineFromPlan(s: AppState, id: string) {
+  s.routines = s.routines.filter((x) => x.id !== id);
+
+  for (const weekdayKey of Object.keys(s.week)) {
+    const weekday = weekdayFromNumber(Number(weekdayKey));
+
+    if (weekday == null) {
+      continue;
+    }
+
+    const sessions = s.week[weekday];
+
+    if (!sessions?.length) {
+      continue;
+    }
+
+    const next = sessions.filter((session) => session.routineId !== id);
+
+    if (next.length) {
+      s.week[weekday] = next;
+    } else {
+      delete s.week[weekday];
+    }
+  }
+
+  for (const k of Object.keys(s.dayPlan)) {
+    const entry = s.dayPlan[k];
+
+    if (!entry || entry.rest || !entry.sessions?.length) {
+      continue;
+    }
+
+    const next = (entry.sessions ?? []).filter((session) => session.routineId !== id);
+
+    if (!next.length) {
+      delete s.dayPlan[k];
+    } else {
+      s.dayPlan[k] = { sessions: next };
+    }
+  }
 }

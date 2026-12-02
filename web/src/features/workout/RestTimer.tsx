@@ -42,7 +42,7 @@ export default function RestTimer() {
           )}
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-input">
             <i
-              className="block h-full w-(--progress) bg-primary transition-all duration-1000 ease-linear"
+              className="block h-full origin-left scale-x-(--progress) bg-primary transition-transform duration-1000 ease-linear"
               style={{ "--progress": pct + "%" }}
             />
           </div>
@@ -77,7 +77,7 @@ export default function RestTimer() {
         </div>
         <div className="h-1 flex-1 overflow-hidden rounded-full bg-input">
           <i
-            className="block h-full w-(--progress) bg-primary transition-all duration-1000 ease-linear"
+            className="block h-full origin-left scale-x-(--progress) bg-primary transition-transform duration-1000 ease-linear"
             style={{ "--progress": pct + "%" }}
           />
         </div>

@@ -245,6 +245,12 @@
   ],
   "overrides": [
     {
+      "files": ["convex/**"],
+      "rules": {
+        "eslint/no-underscore-dangle": ["error", { "allow": ["_ts", "_id"] }]
+      }
+    },
+    {
       "files": ["src/shared/ui/button.tsx"],
       "rules": {
         "react/only-export-components": "off"

@@ -41,9 +41,6 @@ export default function AppShell() {
     select: (state) => state.matches[1]?.routeId ?? state.location.pathname,
   });
 
-  const theme = useStore((state) => state.appState.theme);
-  const accent = useStore((state) => state.appState.accent);
-  const language = useStore((state) => state.appState.lang);
   const activeWorkout = useStore((state) => state.appState.active);
   const keepAwake = useStore((state) => state.appState.keepAwake);
   const user = useStore((state) => state.user);
@@ -52,18 +49,8 @@ export default function AppShell() {
   const isReady = useStore((state) => state.isReady);
   const isTimerVisible = useWorkoutTimer((state) => Boolean(state.timer || state.work));
   const [startRoutineId, setStartRoutineId] = useState<string | null>(null);
-  const { i18n, t } = useTranslation();
-  const resolvedLanguage = i18n.resolvedLanguage;
-
-  useEffect(() => {
-    applyPrefs(theme, accent);
-  }, [theme, accent]);
-  useEffect(() => {
-    void setLang(language || "en").catch(console.error);
-  }, [language]);
-  useEffect(() => {
-    document.documentElement.lang = resolvedLanguage || language || "en";
-  }, [language, resolvedLanguage]);
+  const { t } = useTranslation();
+  useDisplayPreferences();
   useWakeLock(!!activeWorkout && keepAwake !== false);
 
   const authed = user || isGuest;
@@ -119,26 +106,7 @@ export default function AppShell() {
       >
         <ErrorBoundary>
           {authed && <SyncStatus key={user?.id ?? "local"} />}
-          {authed ? (
-            user && !profileLoaded ? (
-              <section className="training-loading" aria-busy="true">
-                <BrandMark className="size-10 text-primary" />
-                <h1 className="mt-6 font-heading text-3xl">
-                  {t("sync.loadingProfile", "Getting your training log")}
-                </h1>
-                <p className="mt-3 max-w-prose text-muted-foreground">
-                  {t(
-                    "sync.loadingProfileDetail",
-                    "Your plan and history will appear when we connect. If this is your first visit on this device, an internet connection is needed.",
-                  )}
-                </p>
-              </section>
-            ) : (
-              <Outlet />
-            )
-          ) : (
-            <Login />
-          )}
+          <ProfileRoute authenticated={!!authed} loading={!!user && !profileLoaded} />
         </ErrorBoundary>
       </main>
       {(!user || profileLoaded) && (
@@ -165,5 +133,55 @@ export default function AppShell() {
       )}
       <Toast />
     </>
+  );
+}
+
+function useDisplayPreferences() {
+  const theme = useStore((state) => state.appState.theme);
+  const accent = useStore((state) => state.appState.accent);
+  const language = useStore((state) => state.appState.lang);
+  const { i18n } = useTranslation();
+  const resolvedLanguage = i18n.resolvedLanguage;
+
+  useEffect(() => {
+    applyPrefs(theme, accent);
+  }, [theme, accent]);
+  useEffect(() => {
+    void setLang(language || "en").catch(console.error);
+  }, [language]);
+  useEffect(() => {
+    document.documentElement.lang = resolvedLanguage || language || "en";
+  }, [language, resolvedLanguage]);
+}
+
+type ProfileRouteProps = {
+  authenticated: boolean;
+  loading: boolean;
+};
+
+function ProfileRoute({ authenticated, loading }: ProfileRouteProps) {
+  const { t } = useTranslation();
+
+  if (!authenticated) {
+    return <Login />;
+  }
+
+  if (!loading) {
+    return <Outlet />;
+  }
+
+  return (
+    <section className="training-loading" aria-busy="true">
+      <BrandMark className="size-10 text-primary" />
+      <h1 className="mt-6 font-heading text-3xl">
+        {t("sync.loadingProfile", "Getting your training log")}
+      </h1>
+      <p className="mt-3 max-w-prose text-muted-foreground">
+        {t(
+          "sync.loadingProfileDetail",
+          "Your plan and history will appear when we connect. If this is your first visit on this device, an internet connection is needed.",
+        )}
+      </p>
+    </section>
   );
 }

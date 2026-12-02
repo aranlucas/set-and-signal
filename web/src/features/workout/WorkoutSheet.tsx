@@ -25,7 +25,7 @@ import BodyMap from "@/shared/components/BodyMap";
 import { PlateRow } from "@/features/exercises/PlateRow";
 import { Textarea } from "@/shared/ui/textarea";
 import { loadOfWorkouts } from "@/domain/exercises/muscles";
-import type { Id, SheetClose, Workout } from "@/shared/lib/types";
+import type { AppState, ActiveEntry, Id, SheetClose, Workout } from "@/shared/lib/types";
 import { WeightInput } from "@/features/account/AccountSheet";
 import type { SetWorkoutSheet } from "@/features/workout/workout-state";
 import { createTopWeightFormSchema } from "@/shared/lib/form-schemas";
@@ -53,26 +53,16 @@ export function TopWeight({ entryIdx, close, setWorkoutSheet }: TopWeightProps) 
   const { t } = useTranslation();
   const st = useStore((store) => store.appState);
   const A = st.active;
-  const entry = A ? A.entries[entryIdx] || null : null;
+  const entry = A?.entries[entryIdx] ?? null;
   const ex = entry ? EXIDX[entry.id] : undefined;
 
-  // Warm-up ramp sets never define your working weight.
-  const maxSet = entry
-    ? entry.sets.reduce(
-        (max, set) => (set.done && !isWarmup(set) ? Math.max(max, getSetWeight(set)) : max),
-        0,
-      )
-    : 0;
-
-  const prevBest = entry
-    ? Math.max(st.exWeights[entry.id]?.w || 0, bestWeightFor(st, entry.id))
-    : 0;
+  const { maxSet, prevBest, suggested } = workingWeights(st, entry);
 
   const invalidWeightMessage = t("weight.enterValidWeight", "Enter a valid weight");
 
   const { control, handleSubmit } = useForm<ControlValue>({
     defaultValues: {
-      weight: entry ? Math.max(maxSet, prevBest) || entry.target.weight || 0 : 0,
+      weight: suggested,
     },
     resolver: valibotResolver(createTopWeightFormSchema(t)),
   });
@@ -83,11 +73,7 @@ export function TopWeight({ entryIdx, close, setWorkoutSheet }: TopWeightProps) 
       void close().catch(console.error);
     }
   }, [entry, close]);
-  const units = supersetUnits(A ? A.entries : []);
-  const unit: number[] = entry ? unitOf(units, entryIdx) : [];
-  const unitDone = !!entry && unit.every((i) => A?.entries[i]?.sets.every((s) => s.done) ?? false);
-  const unitIdx = units.findIndex((u) => u === unit);
-  const isLastUnit = unitIdx === units.length - 1;
+  const { units, unit, unitDone, unitIdx, isLastUnit } = workoutUnitProgress(A, entryIdx);
 
   if (!entry || !ex) {
     return null;
@@ -392,4 +378,33 @@ export function FinishSummary({ workout, prs, e1prs = EMPTY_E1PRS, close }: Fini
       </Button>
     </div>
   );
+}
+
+function workingWeights(st: AppState, entry: ActiveEntry | null) {
+  if (!entry) {
+    return { maxSet: 0, prevBest: 0, suggested: 0 };
+  }
+
+  // Warm-up ramp sets never define your working weight.
+  const maxSet = entry.sets.reduce(
+    (max, set) => (set.done && !isWarmup(set) ? Math.max(max, getSetWeight(set)) : max),
+    0,
+  );
+
+  const prevBest = Math.max(st.exWeights[entry.id]?.w || 0, bestWeightFor(st, entry.id));
+
+  return { maxSet, prevBest, suggested: Math.max(maxSet, prevBest) || entry.target.weight || 0 };
+}
+
+function workoutUnitProgress(A: AppState["active"], entryIdx: number) {
+  const units = supersetUnits(A ? A.entries : []);
+  const unit: number[] = A?.entries[entryIdx] ? unitOf(units, entryIdx) : [];
+
+  const unitDone =
+    !!A?.entries[entryIdx] && unit.every((i) => A?.entries[i]?.sets.every((s) => s.done) ?? false);
+
+  const unitIdx = units.findIndex((u) => u === unit);
+  const isLastUnit = unitIdx === units.length - 1;
+
+  return { units, unit, unitDone, unitIdx, isLastUnit };
 }
