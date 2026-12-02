@@ -19,7 +19,6 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
   const { t } = useTranslation();
   const st = useStore((store) => store.appState);
   const isBW = parsed.kind === "bodyweight";
-  const mixedUnits = parsed.kind === "workouts" && parsed.mixedUnits;
 
   const have = isBW
     ? parsed.bodyweight.filter((b) => st.bodyweight.some((x) => x.d === b.d)).length
@@ -111,6 +110,45 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
           </>
         )}
       </Grid>
+      <ImportUnitNotice parsed={parsed} />
+      {have > 0 && (
+        <div className="mb-2.5 text-sm leading-snug text-muted-foreground">
+          {t(
+            "import.daysAlreadyHaveDataHere",
+            "{{count}} days already have data here and will be left alone.",
+            {
+              count: have,
+            },
+          )}
+        </div>
+      )}
+      {!isBW && <WorkoutImportDetails parsed={parsed} />}
+      <SpaceBetween size="xs">
+        <Button className="w-full" variant="default" onClick={doImport} disabled={!fresh}>
+          {fresh
+            ? t("common.import", "Import")
+            : t("import.nothingNewImport", "Nothing new to import")}
+        </Button>
+        <Button variant="quiet" className="w-full" onClick={() => void close()}>
+          {t("common.cancel", "Cancel")}
+        </Button>
+      </SpaceBetween>
+    </>
+  );
+}
+
+type ImportUnitNoticeProps = {
+  parsed: ParsedOk;
+};
+
+function ImportUnitNotice({ parsed }: ImportUnitNoticeProps) {
+  const { t } = useTranslation();
+  const st = useStore((store) => store.appState);
+  const isBW = parsed.kind === "bodyweight";
+  const mixedUnits = parsed.kind === "workouts" && parsed.mixedUnits;
+
+  return (
+    <>
       {mixedUnits ? (
         <div className="mb-2.5 text-sm leading-snug text-warning">
           {t(
@@ -141,18 +179,21 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
           )}
         </div>
       )}
-      {have > 0 && (
-        <div className="mb-2.5 text-sm leading-snug text-muted-foreground">
-          {t(
-            "import.daysAlreadyHaveDataHere",
-            "{{count}} days already have data here and will be left alone.",
-            {
-              count: have,
-            },
-          )}
-        </div>
-      )}
-      {!isBW && parsed.rirSets + parsed.rpeSets > 0 && (
+    </>
+  );
+}
+
+type WorkoutImportDetailsProps = {
+  parsed: Extract<ParsedOk, { kind: "workouts" }>;
+};
+
+function WorkoutImportDetails({ parsed }: WorkoutImportDetailsProps) {
+  const { t } = useTranslation();
+  const st = useStore((store) => store.appState);
+
+  return (
+    <>
+      {parsed.rirSets + parsed.rpeSets > 0 && (
         <div className="mb-2.5 text-sm leading-snug text-muted-foreground">
           {effortOf(st) === "none"
             ? t(
@@ -169,7 +210,7 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
               })}
         </div>
       )}
-      {!isBW && parsed.unmatchedNames.length > 0 && (
+      {parsed.unmatchedNames.length > 0 && (
         <>
           <h4 className="my-5.5 mb-2 px-1 text-sm font-normal tracking-tight text-foreground/60">
             {t(
@@ -194,16 +235,6 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
           </div>
         </>
       )}
-      <SpaceBetween size="xs">
-        <Button className="w-full" variant="default" onClick={doImport} disabled={!fresh}>
-          {fresh
-            ? t("common.import", "Import")
-            : t("import.nothingNewImport", "Nothing new to import")}
-        </Button>
-        <Button variant="quiet" className="w-full" onClick={() => void close()}>
-          {t("common.cancel", "Cancel")}
-        </Button>
-      </SpaceBetween>
     </>
   );
 }

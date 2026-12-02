@@ -55,55 +55,16 @@ export default function LineChart({
   invert = false,
 }: LineChartProps) {
   const { t } = useTranslation();
-  const { monthsShort } = useDateLabels();
   const svgRef = useRef<SVGSVGElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const tipRef = useRef<HTMLDivElement>(null);
   const gradientId = `line-chart-gradient-${useId()}`;
 
-  const [hover, setHover] = useState<HoverValue | null>(null); // { x, y, iso, v }
-
-  // The tooltip is placed after layout, from its measured size, because the chart
-  // lives in an overflow-clipped box: a fixed half-width offset (what this used to
-  // do) hangs the label off the edge on the first and last point, and the clip then
-  // eats it. Reading offsetWidth here also covers translated labels, which are not
-  // all the same length. Writing straight to the node's style keeps this off the
-  // render path — hover fires on every mouse move.
-  useLayoutEffect(() => {
-    const tip = tipRef.current;
-    const wrap = wrapRef.current;
-
-    if (!hover || !tip || !wrap) {
-      return;
-    }
-
-    const cw = wrap.clientWidth;
-    const ch = wrap.clientHeight;
-    const tw = tip.offsetWidth;
-    const th = tip.offsetHeight;
-    const M = 4; // breathing room against the clip
-    const cx = (hover.x / VIEWBOX_WIDTH) * cw;
-    const cy = (hover.y / height) * ch;
-    tip.style.left = Math.max(M, Math.min(cw - tw - M, cx - tw / 2)) + "px";
-    // Parked at the top, but dropped below the point when the point sits high
-    // enough that the label would cover the very value it is reporting.
-    tip.style.top = (cy < th + 14 ? Math.min(ch - th - M, cy + 14) : M) + "px";
-  }, [height, hover]);
-
-  if (!points || points.length === 0) {
-    return (
-      <div className="px-5 py-11 text-center text-sm leading-snug text-foreground/60">
-        {t("stats.noDataYet", "No data yet")}
-      </div>
-    );
-  }
+  const { wrapRef, tipRef, hover, setHover } = useChartTooltip(height);
 
   const chartHeight = height;
   const chartPadding = { l: axes ? 34 : 8, r: 12, t: 10, b: axes ? 22 : 8 };
-  const single = points.length === 1;
-  const plottedPoints = single ? [points[0], points[0]] : points;
-  const firstPoint = plottedPoints.at(0);
-  const finalPoint = plottedPoints.at(-1);
+  const firstPoint = points?.at(0);
+  const finalPoint = points?.at(-1);
+  const single = points?.length === 1;
 
   if (!firstPoint || !finalPoint) {
     return (
@@ -113,23 +74,8 @@ export default function LineChart({
     );
   }
 
-  const yValues = plottedPoints.map((point) => point.y);
-  let minY = Math.min(...yValues);
-  let maxY = Math.max(...yValues);
-
-  if (goal !== null && isFinite(goal)) {
-    minY = Math.min(minY, goal);
-    maxY = Math.max(maxY, goal);
-  }
-
-  if (minY === maxY) {
-    minY -= 1;
-    maxY += 1;
-  }
-
-  const yPadding = (maxY - minY) * 0.12;
-  minY -= yPadding;
-  maxY += yPadding;
+  const plottedPoints = single ? [firstPoint, firstPoint] : points;
+  const { minY, maxY } = chartRange(points, goal);
   const firstTimestamp = firstPoint.t;
   const lastTimestamp = finalPoint.t || firstTimestamp + 1;
 
@@ -149,112 +95,11 @@ export default function LineChart({
     );
   };
 
-  const gridlines = [];
-
-  if (axes) {
-    const range = maxY - minY;
-    const raw = range / 3;
-    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
-    let step = 10 * pow;
-
-    for (const m of [1, 2, 2.5, 5, 10]) {
-      if (raw <= m * pow) {
-        step = m * pow;
-        break;
-      }
-    }
-
-    for (let value = Math.ceil(minY / step) * step; value <= maxY + 1e-9; value += step) {
-      const y = yPosition(value);
-      gridlines.push(
-        <g key={"y" + value}>
-          <line
-            x1={chartPadding.l}
-            y1={y}
-            x2={VIEWBOX_WIDTH - chartPadding.r}
-            y2={y}
-            stroke="var(--chart-grid)"
-            strokeWidth="1"
-            strokeDasharray="2 4"
-          />
-          <text
-            x={chartPadding.l - 5}
-            y={y + 3.5}
-            textAnchor="end"
-            fontSize="9.5"
-            fill="var(--muted-foreground)"
-          >
-            {fmtNum(value)}
-          </text>
-        </g>,
-      );
-    }
-
-    const firstDate = new Date(firstTimestamp);
-    const lastDate = new Date(lastTimestamp);
-
-    const ticks: TicksValue[] = [];
-
-    let monthStart = new Date(firstDate.getFullYear(), firstDate.getMonth() + 1, 1);
-
-    while (monthStart <= lastDate) {
-      ticks.push({
-        t: +monthStart,
-        txt: monthsShort[monthStart.getMonth()],
-      });
-      monthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
-    }
-
-    if (ticks.length === 0 && !single) {
-      for (let i = 0; i <= 2; i++) {
-        const timestamp = firstTimestamp + ((lastTimestamp - firstTimestamp) * i) / 2;
-        const date = new Date(timestamp);
-        ticks.push({
-          t: timestamp,
-          txt: date.getDate() + " " + monthsShort[date.getMonth()],
-          anchor: i === 0 ? "start" : i === 2 ? "end" : "middle",
-        });
-      }
-    }
-
-    const every = Math.max(1, Math.ceil(ticks.length / 7));
-
-    for (const [i, tk] of ticks.entries()) {
-      if (i % every) {
-        continue;
-      }
-
-      const x = xPosition(tk.t);
-      gridlines.push(
-        <g key={"x" + tk.t}>
-          <line
-            x1={x}
-            y1={chartPadding.t}
-            x2={x}
-            y2={chartHeight - chartPadding.b}
-            stroke="var(--chart-grid)"
-            strokeWidth="1"
-            strokeDasharray="2 4"
-          />
-          <text
-            x={x}
-            y={chartHeight - 7}
-            textAnchor={tk.anchor || "middle"}
-            fontSize="9.5"
-            fill="var(--muted-foreground)"
-          >
-            {tk.txt}
-          </text>
-        </g>,
-      );
-    }
-  }
-
   const polylinePoints = plottedPoints
     .map((point) => xPosition(point.t).toFixed(1) + "," + yPosition(point.y).toFixed(1))
     .join(" ");
 
-  const hoverPoints = (single ? [points[0]] : points).map((point) => ({
+  const hoverPoints = points.map((point) => ({
     x: xPosition(point.t),
     y: yPosition(point.y),
     iso: point.d || isoOf(new Date(point.t)),
@@ -323,7 +168,19 @@ export default function LineChart({
             <stop offset="1" stopColor={color} stopOpacity="0" />
           </linearGradient>
         </defs>
-        {gridlines}
+        {axes && (
+          <ChartGrid
+            minY={minY}
+            maxY={maxY}
+            firstTimestamp={firstTimestamp}
+            lastTimestamp={lastTimestamp}
+            single={single}
+            chartHeight={chartHeight}
+            chartPadding={chartPadding}
+            xPosition={xPosition}
+            yPosition={yPosition}
+          />
+        )}
         {goal !== null && isFinite(goal) && (
           <>
             <line
@@ -416,4 +273,197 @@ export default function LineChart({
       )}
     </div>
   );
+}
+
+function useChartTooltip(height: number) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<HoverValue | null>(null); // { x, y, iso, v }
+
+  // The tooltip is placed after layout, from its measured size, because the chart
+  // lives in an overflow-clipped box: a fixed half-width offset (what this used to
+  // do) hangs the label off the edge on the first and last point, and the clip then
+  // eats it. Reading offsetWidth here also covers translated labels, which are not
+  // all the same length. Writing straight to the node's style keeps this off the
+  // render path — hover fires on every mouse move.
+  useLayoutEffect(() => {
+    const tip = tipRef.current;
+    const wrap = wrapRef.current;
+
+    if (!hover || !tip || !wrap) {
+      return;
+    }
+
+    const cw = wrap.clientWidth;
+    const ch = wrap.clientHeight;
+    const tw = tip.offsetWidth;
+    const th = tip.offsetHeight;
+    const M = 4; // breathing room against the clip
+    const cx = (hover.x / VIEWBOX_WIDTH) * cw;
+    const cy = (hover.y / height) * ch;
+    tip.style.left = Math.max(M, Math.min(cw - tw - M, cx - tw / 2)) + "px";
+    // Parked at the top, but dropped below the point when the point sits high
+    // enough that the label would cover the very value it is reporting.
+    tip.style.top = (cy < th + 14 ? Math.min(ch - th - M, cy + 14) : M) + "px";
+  }, [height, hover]);
+
+  return { wrapRef, tipRef, hover, setHover };
+}
+
+type ChartGridProps = {
+  minY: number;
+  maxY: number;
+  firstTimestamp: number;
+  lastTimestamp: number;
+  single: boolean;
+  chartHeight: number;
+  chartPadding: { l: number; r: number; t: number; b: number };
+  xPosition: (value: number) => number;
+  yPosition: (value: number) => number;
+};
+
+function ChartGrid({
+  minY,
+  maxY,
+  firstTimestamp,
+  lastTimestamp,
+  single,
+  chartHeight,
+  chartPadding,
+  xPosition,
+  yPosition,
+}: ChartGridProps) {
+  const { monthsShort } = useDateLabels();
+  const gridlines = [];
+  const range = maxY - minY;
+  const raw = range / 3;
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  let step = 10 * pow;
+
+  for (const m of [1, 2, 2.5, 5, 10]) {
+    if (raw <= m * pow) {
+      step = m * pow;
+      break;
+    }
+  }
+
+  for (let value = Math.ceil(minY / step) * step; value <= maxY + 1e-9; value += step) {
+    const y = yPosition(value);
+    gridlines.push(
+      <g key={"y" + value}>
+        <line
+          x1={chartPadding.l}
+          y1={y}
+          x2={VIEWBOX_WIDTH - chartPadding.r}
+          y2={y}
+          stroke="var(--chart-grid)"
+          strokeWidth="1"
+          strokeDasharray="2 4"
+        />
+        <text
+          x={chartPadding.l - 5}
+          y={y + 3.5}
+          textAnchor="end"
+          fontSize="9.5"
+          fill="var(--muted-foreground)"
+        >
+          {fmtNum(value)}
+        </text>
+      </g>,
+    );
+  }
+
+  const ticks = dateTicks(firstTimestamp, lastTimestamp, single, monthsShort);
+
+  const every = Math.max(1, Math.ceil(ticks.length / 7));
+
+  for (const [i, tk] of ticks.entries()) {
+    if (i % every) {
+      continue;
+    }
+
+    const x = xPosition(tk.t);
+    gridlines.push(
+      <g key={"x" + tk.t}>
+        <line
+          x1={x}
+          y1={chartPadding.t}
+          x2={x}
+          y2={chartHeight - chartPadding.b}
+          stroke="var(--chart-grid)"
+          strokeWidth="1"
+          strokeDasharray="2 4"
+        />
+        <text
+          x={x}
+          y={chartHeight - 7}
+          textAnchor={tk.anchor || "middle"}
+          fontSize="9.5"
+          fill="var(--muted-foreground)"
+        >
+          {tk.txt}
+        </text>
+      </g>,
+    );
+  }
+
+  return gridlines;
+}
+
+function chartRange(points: ChartPoint[], goal: number | null) {
+  const yValues = points.map((point) => point.y);
+  let minY = Math.min(...yValues);
+  let maxY = Math.max(...yValues);
+
+  if (goal !== null && isFinite(goal)) {
+    minY = Math.min(minY, goal);
+    maxY = Math.max(maxY, goal);
+  }
+
+  if (minY === maxY) {
+    minY -= 1;
+    maxY += 1;
+  }
+
+  const yPadding = (maxY - minY) * 0.12;
+  minY -= yPadding;
+  maxY += yPadding;
+
+  return { minY, maxY };
+}
+
+function dateTicks(
+  firstTimestamp: number,
+  lastTimestamp: number,
+  single: boolean,
+  monthsShort: readonly string[],
+) {
+  const firstDate = new Date(firstTimestamp);
+  const lastDate = new Date(lastTimestamp);
+
+  const ticks: TicksValue[] = [];
+
+  let monthStart = new Date(firstDate.getFullYear(), firstDate.getMonth() + 1, 1);
+
+  while (monthStart <= lastDate) {
+    ticks.push({
+      t: +monthStart,
+      txt: monthsShort[monthStart.getMonth()],
+    });
+    monthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
+  }
+
+  if (ticks.length === 0 && !single) {
+    for (let i = 0; i <= 2; i++) {
+      const timestamp = firstTimestamp + ((lastTimestamp - firstTimestamp) * i) / 2;
+      const date = new Date(timestamp);
+      ticks.push({
+        t: timestamp,
+        txt: date.getDate() + " " + monthsShort[date.getMonth()],
+        anchor: i === 0 ? "start" : i === 2 ? "end" : "middle",
+      });
+    }
+  }
+
+  return ticks;
 }

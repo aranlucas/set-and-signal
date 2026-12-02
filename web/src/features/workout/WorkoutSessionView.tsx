@@ -417,7 +417,6 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
   const nav = useNavigate();
   const appState = useStore((state) => state.appState);
   const update = useStore((state) => state.update);
-  const userId = useStore((state) => state.user?.id);
   const startRest = useWorkoutTimer((state) => state.startRest);
   const stopRest = useWorkoutTimer((state) => state.stopRest);
   const stopWork = useWorkoutTimer((state) => state.stopWork);
@@ -466,70 +465,7 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
       t,
     });
 
-  // Live-presence heartbeat so the admin dashboard can show who's training now. Signed-in only —
-  // guests have no server session. Reads fresh state each tick so progress stays current.
-  useEffect((): (() => void) | undefined => {
-    if (!userId) {
-      return undefined;
-    }
-
-    let stopped = false;
-
-    const ping = (active: boolean) => {
-      const A2 = useStore.getState().appState.active;
-
-      if (!A2) {
-        return;
-      }
-
-      const u = supersetUnits(A2.entries);
-      const c = Math.min(A2.cur, Math.max(0, A2.entries.length - 1));
-      const ui = u.findIndex((x) => x.includes(c));
-      const tot = A2.entries.reduce((n, e) => n + e.sets.filter((s) => !isWarmup(s)).length, 0);
-      api("/api/activity", {
-        method: "POST",
-        body: JSON.stringify({
-          active,
-          name: A2.name,
-          exIdx: ui + 1,
-          exTotal: u.length,
-          setsDone: setsDoneActive(A2),
-          setsTotal: tot,
-          startedAt: A2.start,
-        }),
-      }).catch(() => {});
-    };
-
-    ping(true);
-
-    const iv = setInterval(() => {
-      if (!stopped) {
-        ping(true);
-      }
-    }, 20000);
-
-    return () => {
-      stopped = true;
-      clearInterval(iv);
-
-      // best-effort "left" signal: sendBeacon survives a tab close, fetch covers in-app nav
-      try {
-        navigator.sendBeacon?.(
-          "/api/activity",
-          new Blob([JSON.stringify({ active: false })], {
-            type: "application/json",
-          }),
-        );
-      } catch {
-        /* */
-      }
-
-      api("/api/activity", {
-        method: "POST",
-        body: JSON.stringify({ active: false }),
-      }).catch(() => {});
-    };
-  }, [userId]);
+  useWorkoutPresence();
 
   const requestDiscard = () =>
     setConfirmation({
@@ -727,4 +663,72 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
       )}
     </>
   );
+}
+
+function useWorkoutPresence() {
+  const userId = useStore((state) => state.user?.id);
+  // Live-presence heartbeat so the admin dashboard can show who's training now. Signed-in only —
+  // guests have no server session. Reads fresh state each tick so progress stays current.
+  useEffect((): (() => void) | undefined => {
+    if (!userId) {
+      return undefined;
+    }
+
+    let stopped = false;
+
+    const ping = (active: boolean) => {
+      const A2 = useStore.getState().appState.active;
+
+      if (!A2) {
+        return;
+      }
+
+      const u = supersetUnits(A2.entries);
+      const c = Math.min(A2.cur, Math.max(0, A2.entries.length - 1));
+      const ui = u.findIndex((x) => x.includes(c));
+      const tot = A2.entries.reduce((n, e) => n + e.sets.filter((s) => !isWarmup(s)).length, 0);
+      api("/api/activity", {
+        method: "POST",
+        body: JSON.stringify({
+          active,
+          name: A2.name,
+          exIdx: ui + 1,
+          exTotal: u.length,
+          setsDone: setsDoneActive(A2),
+          setsTotal: tot,
+          startedAt: A2.start,
+        }),
+      }).catch(() => {});
+    };
+
+    ping(true);
+
+    const iv = setInterval(() => {
+      if (!stopped) {
+        ping(true);
+      }
+    }, 20000);
+
+    return () => {
+      stopped = true;
+      clearInterval(iv);
+
+      // best-effort "left" signal: sendBeacon survives a tab close, fetch covers in-app nav
+      try {
+        navigator.sendBeacon?.(
+          "/api/activity",
+          new Blob([JSON.stringify({ active: false })], {
+            type: "application/json",
+          }),
+        );
+      } catch {
+        /* */
+      }
+
+      api("/api/activity", {
+        method: "POST",
+        body: JSON.stringify({ active: false }),
+      }).catch(() => {});
+    };
+  }, [userId]);
 }

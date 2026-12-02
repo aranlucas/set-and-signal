@@ -19,7 +19,7 @@ import { PlanPrintDocument } from "@/shared/components/PlanPrintDocument";
 import { glyphOf } from "@/domain/exercises/glyphs";
 import { buildPlanBundle, parsePlan, mergePlan } from "@/features/plan/plan-share";
 import { MOBILE, shareExport } from "@/shared/lib/mobile";
-import type { Id, IsoDate, SheetClose, Weekday } from "@/shared/lib/types";
+import type { Routine, Id, IsoDate, SheetClose, Weekday } from "@/shared/lib/types";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { planImportFormSchema } from "@/shared/lib/form-schemas";
 
@@ -356,24 +356,12 @@ export function DayOverride({ iso, close }: DayOverrideProps) {
       </div>
       <div className="flex flex-col gap-2">
         {st.routines.map((routine) => (
-          <Button
-            variant="row"
-            type="button"
+          <ScheduleRoutineOption
             key={routine.id}
-            className="flex min-h-15 w-full items-center text-left"
-            onClick={() => toggleRoutine(routine.id)}
-          >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-lg text-white">
-              <Icon name={glyphOf(routine.emoji)} />
-            </span>
-            <span className="min-w-0 grow">
-              <span className="block text-base leading-tight tracking-tight">{routine.name}</span>
-              <span className="mt-0.5 block text-sm text-foreground/60">
-                {exCount(t, routine.ex.length)}
-              </span>
-            </span>
-            {effIds.has(routine.id) && <Icon name="check" className="text-primary" />}
-          </Button>
+            routine={routine}
+            selected={effIds.has(routine.id)}
+            toggleRoutine={toggleRoutine}
+          />
         ))}
         <Button
           variant="row"
@@ -468,26 +456,45 @@ export function DayAssign({ day, close }: DayAssignProps) {
           {!selected.length && <Icon name="check" className="text-primary" />}
         </Button>
         {appState.routines.map((routine) => (
-          <Button
-            variant="row"
-            type="button"
+          <ScheduleRoutineOption
             key={routine.id}
-            className="flex min-h-15 w-full items-center text-left"
-            onClick={() => toggleRoutine(routine.id)}
-          >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-lg text-white">
-              <Icon name={glyphOf(routine.emoji)} />
-            </span>
-            <span className="min-w-0 grow">
-              <span className="block text-base leading-tight tracking-tight">{routine.name}</span>
-              <span className="mt-0.5 block text-sm text-foreground/60">
-                {exCount(t, routine.ex.length)}
-              </span>
-            </span>
-            {selectedIds.has(routine.id) && <Icon name="check" className="text-primary" />}
-          </Button>
+            routine={routine}
+            selected={selectedIds.has(routine.id)}
+            toggleRoutine={toggleRoutine}
+          />
         ))}
       </div>
     </>
+  );
+}
+
+type ScheduleRoutineOptionProps = {
+  routine: Routine;
+  selected: boolean;
+  toggleRoutine: (id: Id) => void;
+};
+
+function ScheduleRoutineOption({ routine, selected, toggleRoutine }: ScheduleRoutineOptionProps) {
+  const { t } = useTranslation();
+
+  return (
+    <Button
+      variant="row"
+      type="button"
+
+      className="flex min-h-15 w-full items-center text-left"
+      onClick={() => toggleRoutine(routine.id)}
+    >
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-lg text-white">
+        <Icon name={glyphOf(routine.emoji)} />
+      </span>
+      <span className="min-w-0 grow">
+        <span className="block text-base leading-tight tracking-tight">{routine.name}</span>
+        <span className="mt-0.5 block text-sm text-foreground/60">
+          {exCount(t, routine.ex.length)}
+        </span>
+      </span>
+      {selected && <Icon name="check" className="text-primary" />}
+    </Button>
   );
 }

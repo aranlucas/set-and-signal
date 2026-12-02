@@ -404,34 +404,13 @@ function AdminContent() {
         </div>
       )}
 
-      <Grid columns={{ default: 2, lg: 4 }} className="mb-3">
-        <MetricCard>
-          <div className="flex items-center gap-1.5 text-sm text-foreground/60">Users</div>
-          <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight">
-            {users ? userList.length : "—"}
-          </div>
-        </MetricCard>
-        <MetricCard>
-          <div className="flex items-center gap-1.5 text-sm text-foreground/60">Training now</div>
-          <div
-            className={`mt-1 text-3xl leading-tight font-semibold tracking-tight ${liveUsers.length > 0 ? "text-primary" : ""}`}
-          >
-            {users ? liveUsers.length : "—"}
-          </div>
-        </MetricCard>
-        <MetricCard>
-          <div className="flex items-center gap-1.5 text-sm text-foreground/60">Active 7d</div>
-          <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight">
-            {users ? activeCount : "—"}
-          </div>
-        </MetricCard>
-        <MetricCard>
-          <div className="flex items-center gap-1.5 text-sm text-foreground/60">Disabled</div>
-          <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight">
-            {users ? disabledCount : "—"}
-          </div>
-        </MetricCard>
-      </Grid>
+      <UserMetrics
+        loaded={!!users}
+        total={userList.length}
+        live={liveUsers.length}
+        activeCount={activeCount}
+        disabledCount={disabledCount}
+      />
 
       {liveUsers.length > 0 && (
         <div className="mb-3 rounded-lg border border-primary bg-card p-4">
@@ -553,4 +532,45 @@ function AdminContent() {
 
 export default function Admin() {
   return <AdminContent />;
+}
+
+type UserMetricsProps = {
+  loaded: boolean;
+  total: number;
+  live: number;
+  activeCount: number;
+  disabledCount: number;
+};
+
+function UserMetrics({ loaded, total, live, activeCount, disabledCount }: UserMetricsProps) {
+  return (
+    <Grid columns={{ default: 2, lg: 4 }} className="mb-3">
+      <MetricCard>
+        <div className="flex items-center gap-1.5 text-sm text-foreground/60">Users</div>
+        <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight">
+          {loaded ? total : "—"}
+        </div>
+      </MetricCard>
+      <MetricCard>
+        <div className="flex items-center gap-1.5 text-sm text-foreground/60">Training now</div>
+        <div
+          className={`mt-1 text-3xl leading-tight font-semibold tracking-tight ${live > 0 ? "text-primary" : ""}`}
+        >
+          {loaded ? live : "—"}
+        </div>
+      </MetricCard>
+      <MetricCard>
+        <div className="flex items-center gap-1.5 text-sm text-foreground/60">Active 7d</div>
+        <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight">
+          {loaded ? activeCount : "—"}
+        </div>
+      </MetricCard>
+      <MetricCard>
+        <div className="flex items-center gap-1.5 text-sm text-foreground/60">Disabled</div>
+        <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight">
+          {loaded ? disabledCount : "—"}
+        </div>
+      </MetricCard>
+    </Grid>
+  );
 }
