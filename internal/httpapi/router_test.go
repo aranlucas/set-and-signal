@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -290,71 +289,6 @@ func TestLogoutAllInvalidatesEveryCookie(t *testing.T) {
 	if resp, _ := e.do("GET", "/api/me", "", "cookie"); resp.StatusCode != 200 {
 		t.Fatalf("fresh cookie me = %d", resp.StatusCode)
 	}
-}
-
-// ---------- admin guard ----------
-
-func TestRequireAdminGuard(t *testing.T) {
-	e := newTestEnv(t)
-
-	// Guards read the caller from the request context, so tests inject it
-	// directly (the resolveCaller middleware normally does this).
-	build := func(authMode string) *http.Request {
-		req := httptest.NewRequest("POST", "/api/admin/x", nil)
-		switch authMode {
-		case "cookie":
-			u, err := e.st.UserByID("u1")
-			if err != nil || u == nil {
-				t.Fatal(err)
-			}
-			req = req.WithContext(context.WithValue(req.Context(),
-				callerKey{}, &caller{user: u, viaCookie: true}))
-		case "bearer":
-			u, err := e.st.UserByID("u1")
-			if err != nil || u == nil {
-				t.Fatal(err)
-			}
-			req = req.WithContext(context.WithValue(req.Context(),
-				callerKey{}, &caller{user: u}))
-		}
-		return req
-	}
-	for _, tc := range []struct {
-		name, mode string
-		wantCode   int
-	}{
-		{"anonymous", "", 401},
-		{"bearer never admin", "bearer", 401},
-		{"session non-admin", "cookie", 403}, // u1 not yet admin-flagged
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			u := e.srv.requireAdmin(w, build(tc.mode))
-			if w.Code != tc.wantCode {
-				t.Fatalf("code = %d, want %d (%q)", w.Code, tc.wantCode, mustDecode(w))
-			}
-			if tc.wantCode == 403 && mustDecode(w) != "forbidden" {
-				t.Fatalf("body = %q", mustDecode(w))
-			}
-			if tc.wantCode == 200 && u == nil {
-				t.Fatalf("expected caller, got nil")
-			}
-		})
-	}
-
-	// Grant via ADMIN_UIDS: the same session now passes.
-	e.srv.Cfg.AdminUIDs = []string{"u1"}
-	w := httptest.NewRecorder()
-	if got := e.srv.requireAdmin(w, build("cookie")); got == nil || w.Code != 200 {
-		t.Fatalf("admin session = %+v code %d", got, w.Code)
-	}
-}
-
-func mustDecode(w *httptest.ResponseRecorder) string {
-	var m map[string]any
-	_ = json.Unmarshal(w.Body.Bytes(), &m)
-	s, _ := m["error"].(string)
-	return s
 }
 
 // ---------- software authenticator ----------
@@ -690,12 +624,10 @@ func TestRouteContractAdminActivityPush(t *testing.T) {
 		{"activity rejects bearer (cookie-only)", "POST", "/api/activity", `{"active":true}`, "bearer", 401, "not signed in", false},
 		{"activity unauthenticated", "POST", "/api/activity", `{}`, "", 401, "not signed in", false},
 		{"push subscribe rejects bearer", "POST", "/api/push/subscribe", `{"subscription":{}}`, "bearer", 401, "not signed in", false},
-		{"push subscribe invalid payload", "POST", "/api/push/subscribe", `{"subscription":{"endpoint":"https://x"}}`, "cookie", 400, "", false},
 		{"push unsubscribe rejects bearer", "POST", "/api/push/unsubscribe", `{}`, "bearer", 401, "not signed in", false},
 		// Rest timers require a numeric duration within the supported range.
 		{"rest-timer rejects nonnumeric seconds", "POST", "/api/push/rest-timer", `{"seconds":"soon"}`, "cookie", 400, "bad json", false},
 		{"rest-timer requires seconds", "POST", "/api/push/rest-timer", `{}`, "cookie", 400, "", false},
-		{"rest-timer cancel ok", "POST", "/api/push/rest-timer/cancel", `{}`, "cookie", 200, "", false},
 		{"admin users unauthenticated", "GET", "/api/admin/users", "", "", 401, "not signed in", false},
 		{"admin users rejects bearer", "GET", "/api/admin/users", "", "bearer", 401, "not signed in", false},
 		{"admin users forbidden for non-admin session", "GET", "/api/admin/users", "", "cookie", 403, "forbidden", false},

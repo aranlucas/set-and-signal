@@ -41,6 +41,12 @@ jobs:
           cache: true
           require-lockfile: true
 
+      - name: Cache Tailwind lint data
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/oxlint-tailwindcss
+          key: tailwind-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.node-version', 'web/.oxlintrc.json', 'web/src/**/*.css') }}
+
       - parallel:
           - name: Go test (race)
             run: go test -race ./...
@@ -52,6 +58,8 @@ jobs:
             run: go fix -diff ./...
 
           - name: Formatting and web lint
+            env:
+              OXLINT_TAILWINDCSS_CACHE_DIR: ${{ runner.temp }}/oxlint-tailwindcss
             run: pnpm format:check && pnpm --dir web lint:strict
 
           - name: Web test
@@ -116,7 +124,10 @@ jobs:
         with:
           require-lockfile: true
       - run: pnpm --dir web instructions:generate
-      - run: pnpm exec e2e-web install chromium --with-deps
+      # GitHub's Ubuntu image already includes the libraries for this headless journey.
+      # Minimal local runners also need Playwright to provision the system libraries.
+      - name: Install Chromium
+        run: pnpm exec e2e-web install chromium ${{ runner.environment != 'github-hosted' && '--with-deps' || '' }}
       - run: pnpm exec e2e run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() }}

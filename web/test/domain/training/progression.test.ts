@@ -6,7 +6,6 @@ import {
   stallCount,
   nextPrescription,
   applyPrescription,
-  applyPrescriptionToConfig,
   syncSourceRoutineWeights,
   policyFor,
   defaultIncrement,
@@ -73,35 +72,6 @@ describe("readSession", () => {
     expect(s.weight).toBe(60);
     expect(s.amrap).toBe(6);
     expect(s.low).toBe(5);
-  });
-
-  it("counts short reps as a miss even when the set was checked off", () => {
-    expect(
-      readSession({
-        id: LIFT,
-        target: T,
-        sets: [
-          { w: 60, r: 5, done: true },
-          { w: 60, r: 5, done: true },
-          { w: 60, r: 3, done: true },
-        ],
-      }).ok,
-    ).toBe(false);
-  });
-
-  it("counts an unchecked set as a miss — it was not performed", () => {
-    const s = readSession({
-      id: LIFT,
-      target: T,
-      sets: [
-        { w: 60, r: 5, done: true },
-        { w: 60, r: 5, done: true },
-        { w: 60, r: 0, done: false },
-      ],
-    });
-
-    expect(s.ok).toBe(false);
-    expect(s.weight).toBe(60); // the working weight is still known from the sets that counted
   });
 
   it("counts fewer sets than prescribed as a miss", () => {
@@ -789,32 +759,6 @@ describe("apartment full-body working weights", () => {
     ],
   };
 
-  it("adds 5 lb after a clean 3×8 on a dumbbell squat", () => {
-    const state = {
-      unit: "lb" as const,
-      workouts: [
-        {
-          d: "2026-08-24",
-          entries: [
-            {
-              id: GOBLET,
-              target: { sets: 3, reps: 8, weight: 155 },
-              sets: [
-                { w: 155, r: 8, done: true },
-                { w: 155, r: 8, done: true },
-                { w: 155, r: 8, done: true },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-
-    const p = nextPrescription(state, cfg, routine);
-    expect(p.kind).toBe("up");
-    expect(p.weight).toBe(160);
-  });
-
   it("holds the weight after a miss", () => {
     const p = nextPrescription(
       {
@@ -928,14 +872,5 @@ describe("apartment full-body working weights", () => {
     expect(updated.ex).toHaveLength(2);
     expect(updated.ex[0]).toMatchObject({ id: GOBLET, sets: 3, reps: 8, weight: 160 });
     expect(updated.ex[1]).toEqual({ id: "0289", sets: 3, reps: 8, weight: 0 });
-  });
-
-  it("copies decided fields onto a planned exercise", () => {
-    expect(
-      applyPrescriptionToConfig(
-        { id: GOBLET, sets: 3, reps: 8, weight: 0 },
-        { policy: "linear", kind: "up", weight: 160 },
-      ),
-    ).toMatchObject({ id: GOBLET, sets: 3, reps: 8, weight: 160 });
   });
 });

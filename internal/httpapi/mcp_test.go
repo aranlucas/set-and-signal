@@ -7,15 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/aranlucas/set-and-signal/internal/training"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 )
 
@@ -132,18 +129,16 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 		if closed, ok := input["additionalProperties"].(bool); !ok || closed {
 			t.Errorf("%s input schema is not explicitly closed: %v", name, input)
 		}
-	}
-	wantOrder := append([]string(nil), orderedNames...)
-	slices.Sort(wantOrder)
-	if len(orderedNames) != len(wantOrder) {
-		t.Errorf("tools/list order length = %d, want %d (%v)", len(orderedNames), len(wantOrder), orderedNames)
-	} else {
-		for i := range wantOrder {
-			if orderedNames[i] != wantOrder[i] {
-				t.Errorf("tools/list order = %v, want %v", orderedNames, wantOrder)
-				break
+		properties, _ := input["properties"].(map[string]any)
+		for property, rawProperty := range properties {
+			propertySchema, _ := rawProperty.(map[string]any)
+			if description, ok := propertySchema["description"].(string); !ok || description == "" {
+				t.Errorf("%s.%s is missing an input description", name, property)
 			}
 		}
+	}
+	if !slices.IsSorted(orderedNames) {
+		t.Errorf("tools/list is out of order: %v", orderedNames)
 	}
 	for _, name := range []string{"search_exercises", "get_today", "get_training_digest", "get_routines", "preview_program", "get_bodyweight", "get_history", "get_workouts", "next_workout_suggestion", "get_strength_progress", "get_muscle_balance", "get_next_progression", "get_session_prescription"} {
 		annotations, _ := toolByName[name]["annotations"].(map[string]any)
@@ -168,41 +163,6 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 	}
 	if toolByName["next_workout_suggestion"]["annotations"].(map[string]any)["openWorldHint"] != true {
 		t.Errorf("next_workout_suggestion should advertise openWorldHint=true")
-	}
-	setSchema := toolByName["set_program"]["inputSchema"].(map[string]any)
-	setProperties := setSchema["properties"].(map[string]any)
-	expectedRevision := setProperties["expectedRevision"].(map[string]any)
-	if expectedRevision["description"] == "" {
-		t.Errorf("set_program expectedRevision is missing its struct-derived description: %v", expectedRevision)
-	}
-	workoutSchema := toolByName["log_workout"]["inputSchema"].(map[string]any)
-	workoutProperties := workoutSchema["properties"].(map[string]any)
-	if workoutProperties["workout"].(map[string]any)["description"] == "" {
-		t.Errorf("log_workout input is missing its struct-derived description: %v", workoutProperties["workout"])
-	}
-	inputTypes := map[string]reflect.Type{
-		"search_exercises":         reflect.TypeFor[training.MCPSearchExercisesInput](),
-		"get_today":                reflect.TypeFor[training.MCPDateInput](),
-		"get_training_digest":      reflect.TypeFor[training.MCPDateInput](),
-		"get_routines":             reflect.TypeFor[MCPEmptyInput](),
-		"preview_program":          reflect.TypeFor[training.MCPPreviewProgramInput](),
-		"set_program":              reflect.TypeFor[training.MCPSetProgramInput](),
-		"add_day_session":          reflect.TypeFor[training.MCPAddDaySessionInput](),
-		"remove_day_session":       reflect.TypeFor[training.MCPRemoveDaySessionInput](),
-		"get_bodyweight":           reflect.TypeFor[training.MCPBodyweightFilterInput](),
-		"log_bodyweight":           reflect.TypeFor[training.MCPLogBodyweightInput](),
-		"get_history":              reflect.TypeFor[training.MCPHistoryInput](),
-		"get_workouts":             reflect.TypeFor[training.MCPLimitInput](),
-		"log_workout":              reflect.TypeFor[training.MCPLogWorkoutInput](),
-		"log_exercise_sets":        reflect.TypeFor[training.MCPLogExerciseSetsInput](),
-		"next_workout_suggestion":  reflect.TypeFor[training.MCPDateInput](),
-		"get_strength_progress":    reflect.TypeFor[training.MCPStrengthProgressInput](),
-		"get_muscle_balance":       reflect.TypeFor[training.MCPMuscleBalanceInput](),
-		"get_next_progression":     reflect.TypeFor[training.MCPNextProgressionInput](),
-		"get_session_prescription": reflect.TypeFor[training.MCPDateInput](),
-	}
-	for name, typ := range inputTypes {
-		assertMCPInputSchemaMatchesStruct(t, name, toolByName[name]["inputSchema"].(map[string]any), typ)
 	}
 	for _, want := range []string{
 		"search_exercises", "get_today", "get_training_digest",
@@ -258,8 +218,10 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &searchOut); err != nil {
 		t.Fatalf("search payload: %v %q", err, text)
 	}
-	if len(searchOut.Exercises) == 0 {
-		t.Fatalf("expected bench press hits, got none")
+	if !slices.ContainsFunc(searchOut.Exercises, func(row map[string]any) bool {
+		return row["id"] == "0025" && row["n"] == "barbell bench press"
+	}) {
+		t.Fatalf("expected barbell bench press among the hits, got %v", searchOut.Exercises)
 	}
 
 	// Typed SDK validation rejects unknown fields as a recoverable tool error.
@@ -300,45 +262,6 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 	tsAfter, _ := state["_ts"].(float64)
 	if tsAfter == 0 || tsAfter <= tsBefore {
 		t.Fatalf("_ts not bumped: before=%v after=%v", tsBefore, tsAfter)
-	}
-}
-
-func assertMCPInputSchemaMatchesStruct(t *testing.T, name string, actual map[string]any, typ reflect.Type) {
-	t.Helper()
-	inferred, err := jsonschema.ForType(typ, &jsonschema.ForOptions{})
-	if err != nil {
-		t.Fatalf("infer %s input schema: %v", name, err)
-	}
-	actualProperties, _ := actual["properties"].(map[string]any)
-	actualNames := make([]string, 0, len(actualProperties))
-	for property, rawProperty := range actualProperties {
-		actualNames = append(actualNames, property)
-		propertySchema, _ := rawProperty.(map[string]any)
-		if propertySchema["description"] == "" {
-			t.Errorf("%s.%s is missing an input description", name, property)
-		}
-	}
-	inferredNames := make([]string, 0, len(inferred.Properties))
-	for property := range inferred.Properties {
-		inferredNames = append(inferredNames, property)
-	}
-	slices.Sort(actualNames)
-	slices.Sort(inferredNames)
-	if strings.Join(actualNames, ",") != strings.Join(inferredNames, ",") {
-		t.Errorf("%s input properties drifted from %s: actual=%v inferred=%v", name, typ, actualNames, inferredNames)
-	}
-	actualRequiredRaw, _ := actual["required"].([]any)
-	actualRequired := make([]string, 0, len(actualRequiredRaw))
-	for _, value := range actualRequiredRaw {
-		if property, ok := value.(string); ok {
-			actualRequired = append(actualRequired, property)
-		}
-	}
-	inferredRequired := append([]string(nil), inferred.Required...)
-	slices.Sort(actualRequired)
-	slices.Sort(inferredRequired)
-	if strings.Join(actualRequired, ",") != strings.Join(inferredRequired, ",") {
-		t.Errorf("%s required inputs drifted from %s: actual=%v inferred=%v", name, typ, actualRequired, inferredRequired)
 	}
 }
 

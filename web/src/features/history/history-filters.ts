@@ -82,6 +82,9 @@ export function filterHistoryWorkouts(
   const query = normalizeHistorySearchText(filters.query);
   const rangeStart = historyRangeStart(today, filters.range);
 
+  const matchesQuery = (workout: Workout) =>
+    !query || workoutSearchText(workout, exerciseName).includes(query);
+
   return workouts
     .filter((workout) => {
       if (rangeStart !== null && (workout.d < rangeStart || workout.d > today)) {
@@ -100,7 +103,7 @@ export function filterHistoryWorkouts(
         return false;
       }
 
-      return !query || workoutSearchText(workout, exerciseName).includes(query);
+      return matchesQuery(workout);
     })
     .toSorted((left, right) => right.d.localeCompare(left.d) || right.start - left.start);
 }

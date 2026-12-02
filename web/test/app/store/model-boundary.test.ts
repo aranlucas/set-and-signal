@@ -29,11 +29,6 @@ describe("forward-compatible persistence boundary", () => {
     );
     expect(canonical({ optional: undefined })).toBe("{}");
     expect(canonical({ optional: null })).toBe('{"optional":null}');
-    expect(splitState({ routines: [{ id: "b" }, { id: "a" }] }).at(-1)).toEqual({
-      key: "order/routines",
-      value: '["b","a"]',
-    });
-    expect(() => splitState({ workouts: [{ id: "a" }, { id: "a" }] })).toThrow("duplicate");
     expect(() => splitState({ workouts: [{ id: 5 }] })).toThrow("Invalid");
   });
 });

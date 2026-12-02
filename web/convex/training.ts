@@ -1,29 +1,48 @@
+import pMap from "p-map";
 import * as validation from "valibot";
 import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { canonical, joinState, splitState } from "./model";
 import { safeParse } from "valibot";
 import { appStatePatch } from "../src/shared/lib/schemas";
+import type { Infer } from "convex/values";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+
+// A commit can contain 2,000 changes. Bound outstanding IO within each transaction.
+const recordConcurrency = { concurrency: 32 };
 
 async function owner(ctx: QueryCtx | MutationCtx, service = false) {
   const identity = await ctx.auth.getUserIdentity();
 
-  if (!identity || (service && identity.service !== true)) throw new ConvexError("Unauthorized");
+  if (!identity || (service && identity.service !== true)) {
+    throw new ConvexError("Unauthorized");
+  }
 
   return identity.subject;
 }
 
-async function load(ctx: QueryCtx | MutationCtx, uid: string) {
-  const profile = await ctx.db
+function profileFor(ctx: QueryCtx | MutationCtx, uid: string) {
+  return ctx.db
     .query("profiles")
     .withIndex("by_owner", (q) => q.eq("owner", uid))
     .unique();
+}
 
-  const records = await ctx.db
+function recordFor(ctx: QueryCtx | MutationCtx, uid: string, key: string) {
+  return ctx.db
     .query("records")
-    .withIndex("by_owner_key", (q) => q.eq("owner", uid))
-    .collect();
+    .withIndex("by_owner_key", (q) => q.eq("owner", uid).eq("key", key))
+    .unique();
+}
+
+async function load(ctx: QueryCtx | MutationCtx, uid: string) {
+  const [profile, records] = await Promise.all([
+    profileFor(ctx, uid),
+    ctx.db
+      .query("records")
+      .withIndex("by_owner_key", (q) => q.eq("owner", uid))
+      .collect(),
+  ]);
 
   return { profile, records };
 }
@@ -43,7 +62,10 @@ export const snapshot = query({
 function checkRecord(key: string, encoded: string) {
   const value: unknown = JSON.parse(encoded);
 
-  if (canonical(value) !== encoded) throw new ConvexError("Invalid record encoding");
+  if (canonical(value) !== encoded) {
+    throw new ConvexError("Invalid record encoding");
+  }
+
   const slash = key.indexOf("/");
   const kind = key.slice(0, slash);
   const id = key.slice(slash + 1);
@@ -54,82 +76,110 @@ function checkRecord(key: string, encoded: string) {
       !Array.isArray(value) ||
       value.some((item) => !validation.is(validation.string(), item)) ||
       new Set(value).size !== value.length
-    )
+    ) {
       throw new ConvexError("Invalid order");
+    }
 
     return;
   }
 
-  if (kind === "field" && ["workouts", "routines", "customEx"].includes(id))
+  if (kind === "field" && ["workouts", "routines", "customEx"].includes(id)) {
     throw new ConvexError("Use record changes");
+  }
+
   const patch = kind === "field" ? { [id]: value } : { [kind]: [value] };
 
   if (
     !safeParse(appStatePatch, patch).success ||
     (kind !== "field" && !validation.is(validation.object({ id: validation.literal(id) }), value))
-  )
+  ) {
     throw new ConvexError(`Invalid training record: ${key}`);
+  }
 }
 
-const change = v.object({
+const changeValidator = v.object({
   key: v.string(),
   expected: v.union(v.string(), v.null()),
   value: v.union(v.string(), v.null()),
 });
 
+type RecordChange = Infer<typeof changeValidator>;
+
+function validateChangeKeys(changes: RecordChange[]) {
+  if (changes.length > 2000) {
+    throw new ConvexError("Too many changes");
+  }
+
+  const seen = new Set<string>();
+
+  for (const change of changes) {
+    if (
+      seen.has(change.key) ||
+      !/^(field|order|workouts|routines|customEx)\/.+/.test(change.key) ||
+      change.key === "field/active" ||
+      change.key === "field/_ts"
+    ) {
+      throw new ConvexError("Invalid change");
+    }
+
+    seen.add(change.key);
+  }
+}
+
 export const commit = mutation({
-  args: { changes: v.array(change) },
+  args: { changes: v.array(changeValidator) },
   handler: async (ctx, args) => {
     const uid = await owner(ctx);
 
-    if (args.changes.length > 2000) throw new ConvexError("Too many changes");
-    const seen = new Set<string>();
-    const pending = [];
+    validateChangeKeys(args.changes);
+    const rows = await pMap(args.changes, ({ key }) => recordFor(ctx, uid, key), recordConcurrency);
 
-    for (const change of args.changes) {
-      if (
-        seen.has(change.key) ||
-        !/^(field|order|workouts|routines|customEx)\/.+/.test(change.key) ||
-        change.key === "field/active" ||
-        change.key === "field/_ts"
-      )
-        throw new ConvexError("Invalid change");
-      seen.add(change.key);
-
-      const row = await ctx.db
-        .query("records")
-        .withIndex("by_owner_key", (q) => q.eq("owner", uid).eq("key", change.key))
-        .unique();
-
+    const pending = args.changes.flatMap((change, index) => {
+      const row = rows[index];
       const current = row?.value ?? null;
 
       // A retried write whose response was lost is already successful.
-      if (current === change.value) continue;
+      if (current === change.value) {
+        return [];
+      }
 
-      if (current !== change.expected) throw new ConvexError({ code: "CONFLICT", key: change.key });
+      if (current !== change.expected) {
+        throw new ConvexError({ code: "CONFLICT", key: change.key });
+      }
 
-      if (change.value !== null) checkRecord(change.key, change.value);
+      if (change.value !== null) {
+        checkRecord(change.key, change.value);
+      }
 
-      pending.push({ change, row });
-    }
+      return [{ change, row }];
+    });
 
-    for (const { change, row } of pending) {
-      if (change.value === null) {
-        if (row) await ctx.db.delete(row._id);
-      } else if (row) await ctx.db.patch(row._id, { value: change.value });
-      else await ctx.db.insert("records", { owner: uid, key: change.key, value: change.value });
-    }
+    await pMap(
+      pending,
+      async ({ change, row }) => {
+        if (change.value === null) {
+          if (row) {
+            await ctx.db.delete(row._id);
+          }
+        } else if (row) {
+          await ctx.db.patch(row._id, { value: change.value });
+        } else {
+          await ctx.db.insert("records", { owner: uid, key: change.key, value: change.value });
+        }
+      },
+      recordConcurrency,
+    );
 
     if (pending.length) {
-      const profile = await ctx.db
-        .query("profiles")
-        .withIndex("by_owner", (q) => q.eq("owner", uid))
-        .unique();
+      const profile = await profileFor(ctx, uid);
 
       const revision = Math.max(Date.now(), (profile?.revision ?? 0) + 1);
 
-      if (profile) await ctx.db.patch(profile._id, { revision });
-      else await ctx.db.insert("profiles", { owner: uid, revision });
+      if (profile) {
+        await ctx.db.patch(profile._id, { revision });
+      } else {
+        await ctx.db.insert("profiles", { owner: uid, revision });
+      }
     }
   },
 });
@@ -145,30 +195,52 @@ export const replace = mutation({
     const uid = await owner(ctx, true);
     const { profile, records } = await load(ctx, uid);
 
-    if (args.expected !== null && (profile?.revision ?? 0) !== args.expected) return false;
-    const value = JSON.parse(args.state);
+    if (args.expected !== null && (profile?.revision ?? 0) !== args.expected) {
+      return false;
+    }
 
-    if (!value || Array.isArray(value) || !validation.is(validation.object({}), value))
+    const state: unknown = JSON.parse(args.state);
+
+    if (Array.isArray(state) || !validation.is(validation.object({}), state)) {
       throw new ConvexError("State must be an object");
-    const next = new Map(splitState(value).map((row) => [row.key, row.value]));
+    }
+
+    const next = new Map(splitState(state).map((row) => [row.key, row.value]));
     const stored = new Map(records.map((row) => [row.key, row.value]));
 
     // Unchanged legacy records stay as they are; every new or edited one must load in a browser.
-    for (const [key, value] of next) if (stored.get(key) !== value) checkRecord(key, value);
-
-    for (const row of records) {
-      const value = next.get(row.key);
-
-      if (value === undefined) await ctx.db.delete(row._id);
-      else if (row.value !== value) await ctx.db.patch(row._id, { value });
-      next.delete(row.key);
+    for (const [key, value] of next) {
+      if (stored.get(key) !== value) {
+        checkRecord(key, value);
+      }
     }
 
-    for (const [key, value] of next) await ctx.db.insert("records", { owner: uid, key, value });
+    await pMap(
+      records,
+      async (row) => {
+        const value = next.get(row.key);
+
+        if (value === undefined) {
+          await ctx.db.delete(row._id);
+        } else if (row.value !== value) {
+          await ctx.db.patch(row._id, { value });
+        }
+      },
+      recordConcurrency,
+    );
+    const additions = [...next].filter(([key]) => !stored.has(key));
+    await pMap(
+      additions,
+      ([key, value]) => ctx.db.insert("records", { owner: uid, key, value }),
+      recordConcurrency,
+    );
     const revision = Math.max(Date.now(), (profile?.revision ?? 0) + 1);
 
-    if (profile) await ctx.db.patch(profile._id, { revision });
-    else await ctx.db.insert("profiles", { owner: uid, revision });
+    if (profile) {
+      await ctx.db.patch(profile._id, { revision });
+    } else {
+      await ctx.db.insert("profiles", { owner: uid, revision });
+    }
 
     return true;
   },
@@ -179,29 +251,28 @@ export const summary = query({
   handler: async (ctx) => {
     const uid = await owner(ctx);
 
-    const profile = await ctx.db
-      .query("profiles")
-      .withIndex("by_owner", (q) => q.eq("owner", uid))
-      .unique();
+    const [profile, order] = await Promise.all([
+      profileFor(ctx, uid),
+      recordFor(ctx, uid, "order/workouts"),
+    ]);
 
-    const order = await ctx.db
-      .query("records")
-      .withIndex("by_owner_key", (q) => q.eq("owner", uid).eq("key", "order/workouts"))
-      .unique();
+    const ids = order
+      ? validation.parse(validation.array(validation.string()), JSON.parse(order.value))
+      : [];
 
-    const ids: string[] = order ? JSON.parse(order.value) : [];
     const lastId = ids.at(-1);
+    const last = lastId ? await recordFor(ctx, uid, `workouts/${lastId}`) : null;
 
-    const last = lastId
-      ? await ctx.db
-          .query("records")
-          .withIndex("by_owner_key", (q) => q.eq("owner", uid).eq("key", `workouts/${lastId}`))
-          .unique()
+    const workout = last
+      ? validation.parse(
+          validation.object({ d: validation.nullish(validation.string()) }),
+          JSON.parse(last.value),
+        )
       : null;
 
     return {
       workouts: ids.length,
-      lastWorkout: last ? (JSON.parse(last.value).d ?? null) : null,
+      lastWorkout: workout?.d ?? null,
       lastSync: profile?.revision ?? null,
     };
   },

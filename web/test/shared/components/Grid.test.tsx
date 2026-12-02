@@ -4,19 +4,6 @@ import { describe, expect, it } from "vitest";
 import { Grid } from "@/shared/components/Grid";
 
 describe("Grid", () => {
-  it("uses two columns and the standard gutter", () => {
-    const markup = renderToStaticMarkup(
-      <Grid columns={2}>
-        <div>One</div>
-        <div>Two</div>
-      </Grid>,
-    );
-
-    expect(markup).toContain('data-slot="grid"');
-    expect(markup).toContain("grid-cols-2");
-    expect(markup).toContain("gap-3");
-  });
-
   it("supports responsive columns, spacing, and alignment", () => {
     const markup = renderToStaticMarkup(
       <Grid

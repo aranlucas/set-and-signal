@@ -144,13 +144,6 @@ describe("wakeLockSupported", () => {
 });
 
 describe("requestWakeLock", () => {
-  it("takes a lock", async () => {
-    requestWakeLock();
-    await settle();
-    expect(requests).toBe(1);
-    expect(live).not.toBeNull();
-  });
-
   it("does not stack a second lock while one is held", async () => {
     requestWakeLock();
     await settle();

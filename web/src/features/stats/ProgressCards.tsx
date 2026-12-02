@@ -161,47 +161,18 @@ export function ProgressCards({
                 </div>
               ))}
             </div>
-            <div className="mt-2 text-sm leading-snug text-muted-foreground">
-              {onEff
-                ? t("stats.effort.averageEffortPerWorkout", "Average effort per workout")
-                : onE1
-                  ? t("progression.estimated1rmPerWorkout", "Estimated 1RM per workout")
-                  : curCardio
-                    ? t("stats.topSpeedPerWorkout", "Top speed per workout")
-                    : curTimed
-                      ? t("progression.longestHoldPerWorkout", "Longest hold per workout")
-                      : t("stats.bestSetWeightPerWorkout", "Best set weight per workout")}
-              {!onEff && (
-                <>
-                  {" "}
-                  · {t("exercise.best", "Best:")}{" "}
-                  <b className="text-primary">
-                    {fmtNum(onE1 && e1Best ? e1Best.est : exBest)} {onE1 ? appState.unit : exUnit}
-                  </b>
-                </>
-              )}
-            </div>
-            {onE1 && e1Best && (
-              <div className="mt-1 text-sm leading-snug text-muted-foreground">
-                {t(
-                  "progression.bestEstimateEstimateNotTested",
-                  "Best estimate from {{set}} on {{date}} — an estimate, not a tested max.",
-                  {
-                    set: fmtNum(e1Best.w) + " " + appState.unit + " × " + e1Best.r,
-                    date: fmtDate(t, e1Best.d, true),
-                  },
-                )}
-              </div>
-            )}
-            {!onEff && !onE1 && showEff && (
-              <div className="mt-1 text-sm leading-snug text-muted-foreground">
-                {t(
-                  "stats.effort.fullerDotMeansLessLeft",
-                  "A fuller dot means less left in the tank — the same weight at a lower {{rating}} is progress the line alone does not show.",
-                  { rating: hd },
-                )}
-              </div>
-            )}
+            <ProgressCaption
+              onEff={onEff}
+              onE1={onE1}
+              curCardio={curCardio}
+              curTimed={curTimed}
+              e1Best={e1Best}
+              exBest={exBest}
+              exUnit={exUnit}
+              showEff={showEff}
+              hd={hd}
+              unit={appState.unit}
+            />
           </>
         ) : (
           <div className="text-sm leading-snug text-foreground/60">
@@ -214,4 +185,91 @@ export function ProgressCards({
       </div>
     </div>
   );
+}
+
+type ProgressCaptionProps = Pick<
+  ProgressCardsProps,
+  "onEff" | "onE1" | "curCardio" | "curTimed" | "e1Best" | "exBest" | "exUnit" | "showEff" | "hd"
+> & { unit: AppState["unit"] };
+
+function ProgressCaption({
+  onEff,
+  onE1,
+  curCardio,
+  curTimed,
+  e1Best,
+  exBest,
+  exUnit,
+  showEff,
+  hd,
+  unit,
+}: ProgressCaptionProps) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <div className="mt-2 text-sm leading-snug text-muted-foreground">
+        <MetricDescription onEff={onEff} onE1={onE1} curCardio={curCardio} curTimed={curTimed} />
+        {!onEff && (
+          <>
+            {" "}
+            · {t("exercise.best", "Best:")}{" "}
+            <b className="text-primary">
+              {fmtNum(onE1 && e1Best ? e1Best.est : exBest)} {onE1 ? unit : exUnit}
+            </b>
+          </>
+        )}
+      </div>
+      {onE1 && e1Best && (
+        <div className="mt-1 text-sm leading-snug text-muted-foreground">
+          {t(
+            "progression.bestEstimateEstimateNotTested",
+            "Best estimate from {{set}} on {{date}} — an estimate, not a tested max.",
+            {
+              set: fmtNum(e1Best.w) + " " + unit + " × " + e1Best.r,
+              date: fmtDate(t, e1Best.d, true),
+            },
+          )}
+        </div>
+      )}
+      {!onEff && !onE1 && showEff && (
+        <div className="mt-1 text-sm leading-snug text-muted-foreground">
+          {t(
+            "stats.effort.fullerDotMeansLessLeft",
+            "A fuller dot means less left in the tank — the same weight at a lower {{rating}} is progress the line alone does not show.",
+            { rating: hd },
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+type MetricDescriptionProps = {
+  onEff: boolean;
+  onE1: boolean;
+  curCardio: boolean;
+  curTimed: boolean;
+};
+
+function MetricDescription({ onEff, onE1, curCardio, curTimed }: MetricDescriptionProps) {
+  const { t } = useTranslation();
+
+  if (onEff) {
+    return t("stats.effort.averageEffortPerWorkout", "Average effort per workout");
+  }
+
+  if (onE1) {
+    return t("progression.estimated1rmPerWorkout", "Estimated 1RM per workout");
+  }
+
+  if (curCardio) {
+    return t("stats.topSpeedPerWorkout", "Top speed per workout");
+  }
+
+  if (curTimed) {
+    return t("progression.longestHoldPerWorkout", "Longest hold per workout");
+  }
+
+  return t("stats.bestSetWeightPerWorkout", "Best set weight per workout");
 }

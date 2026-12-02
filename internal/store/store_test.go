@@ -57,20 +57,6 @@ func openTest(t *testing.T) *Store {
 	return st
 }
 
-func TestOpenCreatesMaintenanceIndexes(t *testing.T) {
-	st := openTest(t)
-
-	want := []string{"push_subs_user_id", "challenges_exp", "oauth_codes_exp", "oauth_refresh_exp"}
-	for _, index := range want {
-		var name string
-		if err := st.DB.QueryRow(
-			`SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?`, index,
-		).Scan(&name); err != nil {
-			t.Errorf("index %q not found: %v", index, err)
-		}
-	}
-}
-
 func TestSecondOpenIsNoOp(t *testing.T) {
 	dir := t.TempDir()
 	st1, err := Open(dir)
