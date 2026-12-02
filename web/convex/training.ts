@@ -65,6 +65,7 @@ function checkRecord(key: string, encoded: string) {
   if (canonical(value) !== encoded) {
     throw new ConvexError("Invalid record encoding");
   }
+
   const slash = key.indexOf("/");
   const kind = key.slice(0, slash);
   const id = key.slice(slash + 1);
@@ -85,6 +86,7 @@ function checkRecord(key: string, encoded: string) {
   if (kind === "field" && ["workouts", "routines", "customEx"].includes(id)) {
     throw new ConvexError("Use record changes");
   }
+
   const patch = kind === "field" ? { [id]: value } : { [kind]: [value] };
 
   if (
@@ -107,6 +109,7 @@ function validateChangeKeys(changes: RecordChange[]) {
   if (changes.length > 2000) {
     throw new ConvexError("Too many changes");
   }
+
   const seen = new Set<string>();
 
   for (const change of changes) {
@@ -118,6 +121,7 @@ function validateChangeKeys(changes: RecordChange[]) {
     ) {
       throw new ConvexError("Invalid change");
     }
+
     seen.add(change.key);
   }
 }
@@ -194,11 +198,13 @@ export const replace = mutation({
     if (args.expected !== null && (profile?.revision ?? 0) !== args.expected) {
       return false;
     }
+
     const state: unknown = JSON.parse(args.state);
 
     if (Array.isArray(state) || !validation.is(validation.object({}), state)) {
       throw new ConvexError("State must be an object");
     }
+
     const next = new Map(splitState(state).map((row) => [row.key, row.value]));
     const stored = new Map(records.map((row) => [row.key, row.value]));
 
