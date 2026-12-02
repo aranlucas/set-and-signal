@@ -24,6 +24,17 @@ through `go:embed`. The web test command regenerates exercise artifacts before
 Vitest; build includes typechecking. Local unit tests need no live Convex
 deployment. The opt-in live check is described in the [Convex guide](docs/convex.md#verification).
 
+To run the CI browser journey locally, use the same locked dependencies. On a
+fresh Linux machine, include `--with-deps` in the install command to provision
+Chromium’s system libraries. On macOS or an already provisioned machine, use
+`pnpm exec e2e-web install chromium`.
+
+```bash
+pnpm --dir web instructions:generate
+pnpm exec e2e-web install chromium --with-deps
+pnpm exec e2e run
+```
+
 For UI changes, check phone and desktop viewports, keyboard focus, and dark
 mode. Follow the [interface constraints](docs/design.md) and
 [translation workflow](docs/i18n.md). Describe the affected user behavior or
