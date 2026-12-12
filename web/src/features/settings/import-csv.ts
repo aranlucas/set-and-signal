@@ -21,7 +21,7 @@ import * as validation from "valibot";
 
 import { EXDB, EXIDX } from "@/domain/exercises/exercises.js";
 import { uid } from "@/shared/lib/format.js";
-import type { SetFields } from "@/domain/training/history.js";
+import { sessionLoad, workoutVolume, type SetFields } from "@/domain/training/history.js";
 import type {
   AppState,
   BodyweightEntry,
@@ -676,9 +676,6 @@ const toKm = (v: string | undefined, unit: string | undefined) =>
 // it never reaches the stored set.
 type RowSet = SetFields & { done: boolean; u?: "" | Unit };
 
-// a cardio set carries neither field; the original read them as undefined → 0
-const fields = (s: LoggedSet): SetFields => s;
-
 /**
  * Read an export into workouts Set & Signal understands, WITHOUT touching state — the caller
  * shows the summary for confirmation first. Nothing here throws on a bad row: a history
@@ -780,10 +777,6 @@ export function parseWorkoutCSV(
       continue;
     }
 
-    if (/warm/i.test(cell(r, "setType"))) {
-      warmups++;
-    }
-
     const key = keyOf(name);
     let id = resolved.get(key);
 
@@ -830,6 +823,14 @@ export function parseWorkoutCSV(
     // row with an RPE would have nowhere to put it. A set is kept on one scale, so a file
     // carrying both columns is read as RIR — the same precedence setLabel reads them back with.
     if (!isCardioRow) {
+      // Our Strong-style export marks warm-ups in notes. An explicit set type wins.
+      const setType = cell(r, "setType");
+
+      if (setType ? /warm/i.test(setType) : source === "Strong" && cell(r, "note") === "warm-up") {
+        set.wu = true;
+        warmups++;
+      }
+
       const rir = effortNum(cell(r, "rir"), true);
       const rpe = rir == null ? effortNum(cell(r, "rpe"), false) : null;
 
@@ -914,8 +915,6 @@ export function parseWorkoutCSV(
     // construction, so the widened arrays are runtime-guaranteed to hold LoggedSets
     const entries = [...day.ex.entries()].map(([id, ss]): WorkoutEntry => {
       // the transient unit marker is stripped here, before anything is stored
-      const mx = Math.max(0, ...ss.map((s) => s.w || 0));
-
       const convertedSets = ss.map(({ u, ...set }): LoggedSet => {
         if (set.min !== undefined || set.speed !== undefined) {
           return { done: set.done, min: set.min || 0, speed: set.speed || 0 };
@@ -926,6 +925,10 @@ export function parseWorkoutCSV(
           w: set.w === undefined ? 0 : convRow({ ...set, u }),
           r: set.r || 0,
         };
+
+        if (set.wu) {
+          repsSet.wu = true;
+        }
 
         if (set.rir != null) {
           repsSet.rir = set.rir;
@@ -938,17 +941,12 @@ export function parseWorkoutCSV(
         return repsSet;
       });
 
-      return { id, sets: convertedSets, topW: mx || null };
+      return { id, sets: convertedSets, topW: sessionLoad({ sets: convertedSets }) || null };
     });
 
     const base = new Date(d + "T00:00:00").getTime();
     const start = base + (day.start ?? 18 * 3600000);
     const end = day.end == null ? start : base + day.end;
-
-    const vol = entries.reduce(
-      (a, e) => a + e.sets.reduce((b, s) => b + (fields(s).w || 0) * (fields(s).r || 0), 0),
-      0,
-    );
 
     return [
       {
@@ -960,7 +958,7 @@ export function parseWorkoutCSV(
         name: day.name || "Imported",
         entries,
         prs: [],
-        vol,
+        vol: workoutVolume({ entries }),
       },
     ];
   });
@@ -1160,7 +1158,7 @@ export function mergeImport(
     // seed the weight suggestions from the newest imported set of each lift
     for (const w of fresh) {
       for (const e of w.entries) {
-        const mx = Math.max(0, ...e.sets.map((s) => fields(s).w || 0), e.topW || 0);
+        const mx = sessionLoad(e);
 
         if (mx <= 0) {
           continue;
