@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Connecting an assistant now shows a consent page that names the client, where
+  access will be sent and what it can do. The client receives an authorization
+  code only after the signed-in user chooses Allow; Deny returns `access_denied`.
+- Dynamic client registration accepts only redirect URIs that use HTTPS,
+  loopback HTTP (`127.0.0.1`, `localhost` or `[::1]`) or a private-use app
+  scheme, and authorization refuses stored redirect URIs outside those rules.
+  Clients registered with any other redirect URI need to register again.
 - MCP bearer challenges now tell clients when an access token needs replacing
   and when to request the existing `workset` scope. Clients with grants that
   omit `workset` need to authorize again with that scope.
