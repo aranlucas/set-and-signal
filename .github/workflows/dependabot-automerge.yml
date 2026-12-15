@@ -6,6 +6,7 @@ on:
     types: [completed]
 
 permissions:
+  actions: write # dispatch CI on main after merging
   contents: write
   pull-requests: write
 
@@ -47,3 +48,7 @@ jobs:
             exit 0
           fi
           gh pr merge "$pr" --squash --delete-branch --match-head-commit "$HEAD_SHA"
+
+          # The merge's push to main came from GITHUB_TOKEN, so it starts no CI run.
+          # workflow_dispatch is exempt from that rule; run CI on the merged main.
+          gh workflow run ci.yml --ref main
