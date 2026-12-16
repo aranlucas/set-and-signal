@@ -528,3 +528,38 @@ func TestOAuthMetadata(t *testing.T) {
 		t.Fatal("local authorization server still advertised")
 	}
 }
+func TestMCPBrowserCORS(t *testing.T) {
+	router := Router(&Server{})
+	request := func(method string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/mcp", nil)
+		req.Header.Set("Origin", "https://assistant.example")
+		if method == "OPTIONS" {
+			req.Header.Set("Access-Control-Request-Method", "POST")
+			req.Header.Set("Access-Control-Request-Headers", "authorization,content-type,mcp-protocol-version,mcp-session-id,last-event-id,mcp-method,mcp-name,mcp-param-id")
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Header().Get("Access-Control-Allow-Origin") != "*" || w.Header().Get("Access-Control-Allow-Credentials") != "" {
+			t.Errorf("%s: expected CORS without credentials", method)
+		}
+		return w
+	}
+	preflight := request("OPTIONS")
+	if preflight.Code != 204 {
+		t.Fatalf("preflight status %d", preflight.Code)
+	}
+	for _, header := range []string{"Authorization", "Content-Type", "MCP-Protocol-Version", "MCP-Session-Id", "Last-Event-ID", "MCP-Method", "MCP-Name", "Mcp-Param-Id"} {
+		if !strings.Contains(preflight.Header().Get("Access-Control-Allow-Headers"), header) {
+			t.Errorf("missing allowed header %s", header)
+		}
+	}
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		if !strings.Contains(preflight.Header().Get("Access-Control-Allow-Methods"), method) {
+			t.Errorf("missing method %s", method)
+		}
+		w := request(method)
+		if w.Code != 401 || w.Header().Get("WWW-Authenticate") == "" || !strings.Contains(w.Header().Get("Access-Control-Expose-Headers"), "WWW-Authenticate") {
+			t.Errorf("%s: expected exposed bearer challenge, got %d %v", method, w.Code, w.Header())
+		}
+	}
+}
