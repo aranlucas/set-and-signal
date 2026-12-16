@@ -108,6 +108,10 @@ func TestLoginBrowserAndProviderBinding(t *testing.T) {
 			if w.Code != 302 || p.calls != 1 {
 				t.Fatalf("valid callback: %d %s calls=%d", w.Code, w.Body, p.calls)
 			}
+			// Signing in identifies the user; the client still needs their approval.
+			if next, _ := url.Parse(w.Header().Get("Location")); mcp && (next.Path != "/oauth/consent" || next.Query().Has("code")) {
+				t.Fatalf("sign-in issued a code without approval: %s", w.Header().Get("Location"))
+			}
 			found := false
 			for _, c := range w.Result().Cookies() {
 				if c.Name == "gymsid" && c.Value != "" {

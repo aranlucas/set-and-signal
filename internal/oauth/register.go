@@ -4,14 +4,61 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/aranlucas/set-and-signal/internal/store"
 )
+
+// reservedRedirectSchemes are handled by the browser or the operating system
+// itself, so none of them can be a native app's private-use scheme.
+var reservedRedirectSchemes = []string{
+	"about", "blob", "data", "file", "filesystem", "ftp", "intent", "javascript",
+	"mailto", "sms", "tel", "vbscript", "view-source", "ws", "wss",
+}
+
+// checkRedirectURI accepts only destinations that keep the authorization code
+// with the client: an HTTPS URL, plain HTTP on the loopback interface
+// (RFC 8252 §7.3), or a native app's private-use scheme (RFC 8252 §7.1).
+// Registration is open, so this is the only check a redirect URI gets.
+func checkRedirectURI(raw string) error {
+	if raw == "" || strings.ContainsFunc(raw, unicode.IsSpace) {
+		return errors.New("redirect_uri must be a non-empty URI without spaces")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" {
+		return errors.New("redirect_uri must be an absolute URI")
+	}
+	if strings.Contains(raw, "#") {
+		return errors.New("redirect_uri must not include a fragment")
+	}
+	if u.User != nil {
+		return errors.New("redirect_uri must not include user information")
+	}
+	switch u.Scheme {
+	case "https":
+		if u.Hostname() == "" {
+			return errors.New("https redirect_uri must include a host")
+		}
+	case "http":
+		switch strings.ToLower(u.Hostname()) {
+		case "127.0.0.1", "localhost", "::1":
+		default:
+			return errors.New("http redirect_uri must use 127.0.0.1, localhost or [::1]")
+		}
+	default:
+		if slices.Contains(reservedRedirectSchemes, u.Scheme) {
+			return errors.New("redirect_uri must use https, loopback http or a private-use scheme")
+		}
+	}
+	return nil
+}
 
 // POST /oauth/register — RFC 7591 Dynamic Client Registration (public clients).
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
@@ -37,8 +84,8 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, u := range meta.RedirectURIs {
-		if u == "" || strings.Contains(u, " ") {
-			writeOAuthError(w, http.StatusBadRequest, "invalid_redirect_uri", "invalid redirect_uri")
+		if err := checkRedirectURI(u); err != nil {
+			writeOAuthError(w, http.StatusBadRequest, "invalid_redirect_uri", err.Error())
 			return
 		}
 	}

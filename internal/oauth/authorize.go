@@ -53,6 +53,12 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid_request: unknown client or redirect_uri", http.StatusBadRequest)
 		return
 	}
+	// Clients registered before registration checked redirect URIs may still
+	// hold one that would leak the code, so check it again here.
+	if err := checkRedirectURI(redirectURI); err != nil {
+		http.Error(w, "invalid_request: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 	if resource == "" {
 		resource = s.ResourceURI()
 	}
@@ -60,8 +66,20 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		scope = ScopeAll
 	}
 
+	pending := loginPending{
+		ClientID:            clientID,
+		RedirectURI:         redirectURI,
+		State:               state,
+		CodeChallenge:       challenge,
+		CodeChallengeMethod: method,
+		Scope:               scope,
+		Resource:            resource,
+		Exp:                 time.Now().Add(loginTTL),
+	}
+	// A signed-in browser still has to approve the client: a cross-site link
+	// carries the session cookie, and anyone can register a redirect URI.
 	if u := s.sessionUser(r); u != nil {
-		s.issueCodeRedirect(w, r, u, clientID, redirectURI, state, challenge, method, scope, resource)
+		s.beginConsent(w, r, u, pending)
 		return
 	}
 
@@ -76,19 +94,10 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "server_error", 500)
 		return
 	}
+	pending.BrowserNonce = nonce
 	s.mu.Lock()
 	s.pruneLogins()
-	s.logins[loginState] = loginPending{
-		BrowserNonce:        nonce,
-		ClientID:            clientID,
-		RedirectURI:         redirectURI,
-		State:               state,
-		CodeChallenge:       challenge,
-		CodeChallengeMethod: method,
-		Scope:               scope,
-		Resource:            resource,
-		Exp:                 time.Now().Add(loginTTL),
-	}
+	s.logins[loginState] = pending
 	s.mu.Unlock()
 
 	http.Redirect(w, r, "/oauth/login?state="+url.QueryEscape(loginState), http.StatusFound)
@@ -116,19 +125,7 @@ func (s *Server) issueCodeRedirect(w http.ResponseWriter, r *http.Request, u *st
 		return
 	}
 
-	ru, err := url.Parse(redirectURI)
-	if err != nil {
-		http.Error(w, "server_error", http.StatusInternalServerError)
-		return
-	}
-	qv := ru.Query()
-	qv.Set("code", code)
-	if state != "" {
-		qv.Set("state", state)
-	}
-	qv.Set("iss", s.Issuer())
-	ru.RawQuery = qv.Encode()
-	http.Redirect(w, r, ru.String(), http.StatusFound)
+	s.clientRedirect(w, r, redirectURI, state, "code", code)
 }
 
 // GET /oauth/login — choose an OIDC provider.
@@ -260,8 +257,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, http.StatusFound)
 		return
 	}
-	s.issueCodeRedirect(w, r, u, pending.ClientID, pending.RedirectURI, pending.State,
-		pending.CodeChallenge, pending.CodeChallengeMethod, pending.Scope, pending.Resource)
+	s.beginConsent(w, r, u, pending)
 }
 
 // GET /oauth/web/{provider} — browser sign-in for the SPA (sets gymsid, no MCP code).
