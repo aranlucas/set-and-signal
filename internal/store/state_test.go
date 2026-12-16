@@ -89,35 +89,6 @@ func TestCredentialRoundTrip(t *testing.T) {
 	}
 }
 
-func TestInviteRoundTrip(t *testing.T) {
-	st := openTest(t)
-
-	i := Invite{Code: "abc123", Note: "friend", CreatedBy: "admin", Created: "2026-08-23T10:00:00Z"}
-	if err := st.UpsertInvite(i); err != nil {
-		t.Fatalf("UpsertInvite: %v", err)
-	}
-	// Same code updates the row rather than erroring.
-	i.UsedBy, i.UsedAt = "u9", "2026-08-24T09:00:00Z"
-	if err := st.UpsertInvite(i); err != nil {
-		t.Fatalf("UpsertInvite reuse: %v", err)
-	}
-
-	all, err := st.Invites()
-	if err != nil || len(all) != 1 {
-		t.Fatalf("Invites = %+v, %v", all, err)
-	}
-	if all[0].UsedBy != "u9" || all[0].Revoked {
-		t.Fatalf("invite fields lost: %+v", all[0])
-	}
-
-	if err := st.DeleteInvite("abc123"); err != nil {
-		t.Fatalf("DeleteInvite: %v", err)
-	}
-	if all, _ = st.Invites(); len(all) != 0 {
-		t.Fatalf("invite not deleted: %+v", all)
-	}
-}
-
 func TestPushSubRoundTrip(t *testing.T) {
 	st := openTest(t)
 	if err := st.CreateUser(User{ID: "u1"}); err != nil {

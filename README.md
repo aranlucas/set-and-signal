@@ -34,12 +34,11 @@ Open `https://set-and-signal.localhost`. The development command sources
 [Portless](https://github.com/vercel-labs/portless). The first run may ask for
 `sudo` to bind port 443 and trust a local certificate. Vite proxies API, OAuth,
 discovery, and MCP requests to `https://api.set-and-signal.localhost`, keeping
-cookies and callbacks on the web origin. Passkeys registered for `localhost`
-do not carry over to this hostname.
+cookies and callbacks on the web origin. Configure [shared sign-in](docs/shared-auth.md) before starting the API.
 
 For self-hosting, use `.env.example` for common runtime settings and
 `internal/config/config.go` for defaults. Set `CONVEX_URL` to the training
-deployment and keep `PUBLIC_URL`, `ORIGIN`, and the passkey `RP_ID` consistent
+deployment and keep `PUBLIC_URL` and `ORIGIN` consistent
 with the public origin. See the [Railway guide](.railway/README.md) for the
 existing infrastructure and data-volume precautions.
 

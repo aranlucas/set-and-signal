@@ -438,11 +438,11 @@ func TestMCPBearerChallenges(t *testing.T) {
 	e := newTestEnv(t)
 	sign := func(scope, audience string, expires time.Time) string {
 		t.Helper()
-		claims := jwt.MapClaims{"sub": "u1", "iss": testOrigin, "aud": audience, "scope": scope}
+		claims := jwt.MapClaims{"sub": "sub1", "iss": "https://auth.aranlucas.workers.dev/api/auth", "aud": audience, "scope": scope}
 		if !expires.IsZero() {
 			claims["exp"] = expires.Unix()
 		}
-		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(e.sess.Secret)
+		token, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(e.signer)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -514,7 +514,7 @@ func TestOAuthMetadata(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(prm.AuthorizationServers, []string{testOrigin}) || !slices.Equal(prm.ScopesSupported, []string{"workset"}) {
+		if !slices.Equal(prm.AuthorizationServers, []string{"https://auth.aranlucas.workers.dev/api/auth"}) || !slices.Equal(prm.ScopesSupported, []string{"workset"}) {
 			t.Errorf("%s: authorization servers = %v, scopes = %v", path, prm.AuthorizationServers, prm.ScopesSupported)
 		}
 	}
@@ -524,20 +524,7 @@ func TestOAuthMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp2.Body.Close() }()
-	if resp2.StatusCode != http.StatusOK {
-		t.Fatalf("authorization-server metadata status = %d", resp2.StatusCode)
-	}
-	var as oauthex.AuthServerMeta
-	if err := json.UnmarshalRead(resp2.Body, &as); err != nil {
-		t.Fatal(err)
-	}
-	if as.Issuer != testOrigin || as.AuthorizationEndpoint != testOrigin+"/oauth/authorize" || as.TokenEndpoint != testOrigin+"/oauth/token" || as.RegistrationEndpoint != testOrigin+"/oauth/register" {
-		t.Fatalf("unexpected authorization-server metadata: %+v", as)
-	}
-	if !slices.Contains(as.GrantTypesSupported, "refresh_token") || !slices.Contains(as.CodeChallengeMethodsSupported, "S256") || !slices.Contains(as.ScopesSupported, "workset") {
-		t.Fatalf("unexpected authorization-server capabilities: %+v", as)
-	}
-	if !as.AuthorizationResponseIssParameterSupported {
-		t.Fatal("authorization server metadata did not advertise the issuer in authorization responses")
+	if resp2.StatusCode != 404 {
+		t.Fatal("local authorization server still advertised")
 	}
 }

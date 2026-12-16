@@ -96,11 +96,15 @@ jobs:
           git show 5b0c24a:web/src/app/store/useStore.ts > web/src/app/store/useStore.ts
           pnpm --dir web exec vitest run test/app/store/mobile-restore.test.ts --reporter=json --outputFile=../mobile-before.json && exit 1 || true
           node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync("mobile-before.json")); if (!r.testResults.some(f=>f.assertionResults.some(t=>t.status==="failed" && t.fullName.includes("localTS") && t.failureMessages.some(m=>m.includes("expected") && m.includes("kg"))))) process.exit(1);'
-          git show 5b0c24a:internal/oauth/authorize.go > internal/oauth/authorize.go
-          go test -json ./internal/oauth -run '^TestLoginRejectsForeignBrowser$' -count=1 > oauth-before.jsonl || true
+          # Run the historical OAuth regressions with their matching server and dependencies.
+          mkdir -p "$RUNNER_TEMP/legacy"
+          git archive 3f9855d go.mod go.sum internal | tar -x -C "$RUNNER_TEMP/legacy"
+          legacy="$RUNNER_TEMP/legacy"
+          git show 5b0c24a:internal/oauth/authorize.go > "$legacy/internal/oauth/authorize.go"
+          go -C "$legacy" test -json ./internal/oauth -run '^TestLoginRejectsForeignBrowser$' -count=1 > oauth-before.jsonl || true
           node --input-type=module -e 'import fs from "node:fs"; const r=fs.readFileSync("oauth-before.jsonl","utf8").trim().split("\n").map(JSON.parse); if (!r.some(e=>e.Action==="fail" && e.Test==="TestLoginRejectsForeignBrowser") || !r.some(e=>e.Output?.includes("foreign browser reached exchange"))) process.exit(1);'
-          git show 5b0c24a:internal/oauth/apple.go > internal/oauth/apple.go
-          go test -json ./internal/oauth -run '^TestAppleProfileScopesUseFormPost$' -count=1 > apple-before.jsonl || true
+          git show 5b0c24a:internal/oauth/apple.go > "$legacy/internal/oauth/apple.go"
+          go -C "$legacy" test -json ./internal/oauth -run '^TestAppleProfileScopesUseFormPost$' -count=1 > apple-before.jsonl || true
           node --input-type=module -e 'import fs from "node:fs"; const r=fs.readFileSync("apple-before.jsonl","utf8").trim().split("\n").map(JSON.parse); if (!r.some(e=>e.Action==="fail" && e.Test==="TestAppleProfileScopesUseFormPost") || !r.some(e=>e.Output?.includes("invalid scoped Apple request"))) process.exit(1);'
           git show 5b0c24a:internal/push/push.go > internal/push/push.go
           go test -json ./internal/push -run '^TestDispatchedRestTimerDoesNotDeleteReplacement$' -count=1 > timer-before.jsonl || true
