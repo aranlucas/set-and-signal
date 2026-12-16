@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
 import { useStore } from "@/app/store/useStore";
-import { webauthnOK, passkeyLogin } from "@/shared/lib/api";
 import { DEMO, REPO } from "@/shared/lib/demo";
 import { MOBILE } from "@/shared/lib/mobile";
 import { CuratedPlans } from "@/features/plan/CuratedPlanSheet";
@@ -17,7 +16,6 @@ import { PageHeader, PageTitle, Row, Section } from "@/shared/components/layout"
 import { Button } from "@/shared/ui/button";
 import ConfirmDialog from "@/shared/components/ConfirmDialog";
 import type { ConfirmDialogOptions } from "@/shared/components/ConfirmDialog";
-import RegistrationDialog from "@/features/auth/RegistrationDialog";
 import type { SheetClose } from "@/shared/lib/types";
 import { toast } from "@/shared/lib/toast";
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
@@ -26,7 +24,6 @@ function SettingsContent() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useStore((state) => state.user);
-  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [effortHelpOpen, setEffortHelpOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmDialogOptions | null>(null);
   const [activeSheet, setActiveSheet] = useState<SettingsSheet | null>(null);
@@ -65,10 +62,7 @@ function SettingsContent() {
               : t("settings.account", "Account")
         }
       >
-        <AccountRows
-          requestConfirmation={requestConfirmation}
-          onRegister={() => setRegistrationOpen(true)}
-        />
+        <AccountRows requestConfirmation={requestConfirmation} />
       </Section>
       {!user && !DEMO && !MOBILE && (
         <p className="-mt-4.5 mb-5.5 px-1 pt-2 text-sm leading-snug text-foreground/60">
@@ -83,7 +77,6 @@ function SettingsContent() {
         requestConfirmation={requestConfirmation}
         onOpenSheet={setActiveSheet}
       />
-      <RegistrationDialog open={registrationOpen} onOpenChange={setRegistrationOpen} />
       <EffortHelpDialog open={effortHelpOpen} onOpenChange={setEffortHelpOpen} />
       {confirmation && (
         <ConfirmDialog
@@ -125,38 +118,15 @@ export default function Settings() {
   return <SettingsContent />;
 }
 
-function usePasskeySignIn() {
-  const { t } = useTranslation();
-  const setUser = useStore((state) => state.setUser);
-  const pullState = useStore((state) => state.pullState);
-
-  return async () => {
-    try {
-      const u = await passkeyLogin();
-      setUser(u);
-      await pullState();
-      toast(t("account.welcomeBack", "Welcome back, {{name}}", { name: u.name }));
-    } catch (e) {
-      if (e instanceof Error && e.name !== "NotAllowedError" && e.name !== "AbortError") {
-        toast(e.message || t("account.signFailed", "Sign-in failed"));
-      } else if (!(e instanceof Error)) {
-        toast(t("account.signFailed", "Sign-in failed"));
-      }
-    }
-  };
-}
-
 type AccountRowsProps = {
   requestConfirmation: (options: ConfirmDialogOptions) => void;
-  onRegister: () => void;
 };
 
-function AccountRows({ requestConfirmation, onRegister }: AccountRowsProps) {
+function AccountRows({ requestConfirmation }: AccountRowsProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useStore((state) => state.user);
   const resetDemo = useStore((state) => state.resetDemo);
-  const signInHere = usePasskeySignIn();
 
   if (MOBILE) {
     return (
@@ -176,7 +146,7 @@ function AccountRows({ requestConfirmation, onRegister }: AccountRowsProps) {
           title={t("account.selfHostTitle", "Self-host Set & Signal")}
           subtitle={t(
             "account.selfHostDescription",
-            "Passkey sign-in, sync across your devices, your own data.",
+            "Shared sign-in, sync across your devices, your own data.",
           )}
           accessory="chevron"
           onClick={() => window.open(REPO, "_blank", "noopener")}
@@ -224,7 +194,7 @@ function AccountRows({ requestConfirmation, onRegister }: AccountRowsProps) {
           title={t("account.selfHostTitle", "Self-host Set & Signal")}
           subtitle={t(
             "account.selfHostDescription",
-            "Passkey sign-in, sync across your devices, your own data.",
+            "Shared sign-in, sync across your devices, your own data.",
           )}
           accessory="chevron"
           onClick={() => window.open(REPO, "_blank", "noopener")}
@@ -237,36 +207,15 @@ function AccountRows({ requestConfirmation, onRegister }: AccountRowsProps) {
     return <UserRows requestConfirmation={requestConfirmation} />;
   }
 
-  if (webauthnOK()) {
-    return (
-      <>
-        <Row
-          icon="sparkles"
-          iconTint="var(--primary)"
-          title={t("settings.createPasskeyProfile", "Create passkey profile")}
-          subtitle={t(
-            "account.dataSeparationDescription",
-            "Keeps your data safe and separate per person.",
-          )}
-          accessory="chevron"
-          onClick={onRegister}
-        />
-        <Row
-          icon="person"
-          iconTint="var(--system-blue)"
-          title={t("account.signPasskey", "Sign in with passkey")}
-          accessory="chevron"
-          onClick={() => void signInHere()}
-        />
-      </>
-    );
-  }
-
   return (
     <Row
-      icon="lock"
-      iconTint="var(--system-grey)"
-      title={t("settings.passkeysNotSupportedBrowser", "Passkeys not supported in this browser.")}
+      icon="person"
+      iconTint="var(--system-blue)"
+      title={t("account.signWith", "Sign in with {{provider}}", { provider: "Shared Auth" })}
+      accessory="chevron"
+      onClick={() => {
+        window.location.href = "/api/auth/login";
+      }}
     />
   );
 }
