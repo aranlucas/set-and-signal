@@ -5,7 +5,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -18,7 +17,6 @@ type Config struct {
 	// slash). Used as the MCP resource origin. Defaults to Origin.
 	PublicURL                      string
 	AdminSubs                      []string
-	InviteOnly                     bool
 	SessionDays                    int
 	OpenRouterKey, OpenRouterModel string
 	DBPath                         string
@@ -26,8 +24,6 @@ type Config struct {
 
 	SharedClientID, SharedClientSecret string
 }
-
-var inviteTruthy = regexp.MustCompile(`(?i)^(1|true|yes|on)$`)
 
 func env(key, def string) string {
 	if v := os.Getenv(key); v != "" {
@@ -65,7 +61,6 @@ func Load() Config {
 		PublicURL:       strings.TrimRight(env("PUBLIC_URL", origin), "/"),
 		RPName:          env("RP_NAME", "Set & Signal"),
 		AdminSubs:       adminSubs,
-		InviteOnly:      inviteTruthy.MatchString(os.Getenv("INVITE_ONLY")),
 		SessionDays:     sessionDays,
 		OpenRouterKey:   os.Getenv("OPENROUTER_API_KEY"),
 		OpenRouterModel: env("OPENROUTER_MODEL", "openrouter/free"),
