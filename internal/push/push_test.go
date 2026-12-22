@@ -760,6 +760,27 @@ func TestReminderHonorsEditsMadeJustBeforeItIsDue(t *testing.T) {
 	}
 }
 
+// The clock is read more than once per tick, so a minute can begin in between.
+func TestReminderNeverSendsAnUncheckedPlanWhenTheMinuteTurnsMidTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, backend := newHostedHarness(t, reminderStateDoc("07:30"))
+		tickFor(h, 10*time.Second, "07:29") // caches the original plan
+		backend.doc["reminder"] = map[string]any{"on": false, "tz": "UTC", "time": "07:30"}
+		backend.revision++
+		reads := 0
+		h.push.reminderTick(func(string) (string, string, bool) {
+			reads++
+			if reads == 1 {
+				return "2026-08-24", "07:29", true
+			}
+			return "2026-08-24", "07:30", true
+		})
+		if got := h.fake.count(); got != 0 {
+			t.Fatalf("sent %d reminders after the reminder was switched off", got)
+		}
+	})
+}
+
 func TestReminderRetriesWithinTheMinuteWhenTheBackendFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h, backend := newHostedHarness(t, reminderStateDoc("07:30"))

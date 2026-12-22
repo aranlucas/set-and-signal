@@ -31,10 +31,10 @@ import (
 // Var only so tests can shrink it.
 var reminderInterval = 10 * time.Second
 
-// reminderRecheck bounds how stale a cached plan may get. The training backend
-// owns the plan, so changes only show up by asking. Just under five ticks keeps
-// a check inside every clock minute, so a reminder set for the next minute
-// still fires.
+// reminderRecheck is the age at which a cached plan is checked again. The
+// training backend owns the plan, so changes only show up by asking. On a 10s
+// tick this means a check about every 50s, so a reminder set for the next
+// minute normally still fires.
 const reminderRecheck = 45 * time.Second
 
 // vapidKeys mirrors web-push's generateVAPIDKeys() JSON as persisted to
@@ -414,18 +414,17 @@ func (p *Service) reminderTick(nowFn func(tz string) (date, hhmm string, ok bool
 			delete(p.plans, user.ID)
 			continue
 		}
-		plan := p.plans[user.ID]
-		due := false
-		if plan != nil {
-			_, due = plan.state.dueDate(user.LastReminder, nowFn)
-		}
-		// Never send from an unverified plan: the workout may just have been
-		// logged. A failed check is retried on the next tick.
-		if plan == nil || due || time.Since(plan.checked) >= reminderRecheck {
-			if plan, err = p.refreshPlan(user.ID); err != nil {
-				p.log.Printf("reminder plan %s: %v", user.ID, err)
+		if plan := p.plans[user.ID]; plan != nil && time.Since(plan.checked) < reminderRecheck {
+			if _, due := plan.state.dueDate(user.LastReminder, nowFn); !due {
 				continue
 			}
+		}
+		// Only a plan checked in this tick may send: the workout may just have
+		// been logged. A failed check is retried on the next tick.
+		plan, err := p.refreshPlan(user.ID)
+		if err != nil {
+			p.log.Printf("reminder plan %s: %v", user.ID, err)
+			continue
 		}
 		s := &plan.state
 		date, due := s.dueDate(user.LastReminder, nowFn)

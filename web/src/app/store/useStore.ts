@@ -311,6 +311,8 @@ export const useStore = create<Store>()((set, get) => {
 
       syncUser = uid;
       const profileCache = parseStoredState(localStorage.getItem(`gym_cache:${uid}`));
+      // An up-to-date copy is never downloaded again, so its exercises register here.
+      registerCustom(profileCache?.customEx);
 
       if (profileCache) {
         set({

@@ -12,6 +12,7 @@ const { fake, saved } = vi.hoisted(() => {
 });
 
 import { useStore } from "@/app/store/useStore";
+import { exOr } from "@/domain/exercises/exercises";
 
 beforeEach(() => {
   useStore.getState().setUser(null);
@@ -77,4 +78,26 @@ it("saves a logged set on the device without touching or syncing the history", (
   expect(appState.workouts).toBe(before.workouts);
   expect(JSON.parse(saved.get("gym_active:alice") ?? "null")).toEqual(appState.active);
   expect(saved.has("gym_pending_convex:alice")).toBe(false);
+});
+
+const profileWithExercise = (id: string, name: string) =>
+  JSON.stringify({ customEx: [{ id, n: name, bp: "chest" }] });
+
+it("knows only the current profile's own exercises when its saved copy is already current", async () => {
+  saved.set("gym_cache:alice", profileWithExercise("c-alice", "Alice fly"));
+  saved.set("gym_cache:bob", profileWithExercise("c-bob", "Bob row"));
+  // The server is unreachable, so only the saved copies can supply the names.
+  useStore.getState().setUser({ id: "alice", name: "Alice" });
+  await useStore
+    .getState()
+    .pullState()
+    .catch(() => {});
+  expect(exOr("c-alice").n).toBe("Alice fly");
+  useStore.getState().setUser({ id: "bob", name: "Bob" });
+  await useStore
+    .getState()
+    .pullState()
+    .catch(() => {});
+  expect(exOr("c-bob").n).toBe("Bob row");
+  expect(exOr("c-alice").n).not.toBe("Alice fly");
 });
