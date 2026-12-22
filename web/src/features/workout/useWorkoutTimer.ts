@@ -3,12 +3,16 @@ import { beep, vibrate } from "@/shared/lib/sound.js";
 import { api } from "@/shared/lib/api.js";
 import { translate } from "@/i18n/translate.js";
 import { toast } from "@/shared/lib/toast.js";
-import { useStore } from "@/app/store/useStore.js";
+import { storedUser, useStore } from "@/app/store/useStore.js";
 import { nextSet } from "@/features/workout/next-set";
 import type { Timer, WorkTimer } from "@/shared/lib/types.js";
 
+// Requests and the note below act for whoever is signed in to this browser. If
+// another tab changed that, this tab's rest must not touch their alert.
+const isCurrentAccount = () => storedUser()?.id === useStore.getState().user?.id;
+
 const pushRestTimer = (seconds: number) => {
-  if (useStore.getState().user) {
+  if (useStore.getState().user && isCurrentAccount()) {
     api("/api/push/rest-timer", {
       method: "POST",
       body: JSON.stringify({ seconds }),
@@ -17,7 +21,7 @@ const pushRestTimer = (seconds: number) => {
 };
 
 const cancelPushRestTimer = () => {
-  if (useStore.getState().user) {
+  if (useStore.getState().user && isCurrentAccount()) {
     api("/api/push/rest-timer/cancel", { method: "POST", body: "{}" }).catch(() => {});
   }
 };
@@ -41,7 +45,7 @@ let noteWrites: Promise<void> = Promise.resolve();
 // arrives without it. sw.js adds the next set from this note when it shows one.
 // Writes keep their order: a late one must not bring back a cleared note.
 const writeNote = (note?: string) => {
-  if (note === lastNote || !("caches" in globalThis)) {
+  if (note === lastNote || !("caches" in globalThis) || !isCurrentAccount()) {
     return;
   }
 

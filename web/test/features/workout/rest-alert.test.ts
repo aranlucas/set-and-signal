@@ -85,6 +85,7 @@ beforeEach(() => {
     addEventListener: vi.fn<() => void>(),
     removeEventListener: vi.fn<() => void>(),
   });
+  worker.localStorage.setItem("gym_user@v1", JSON.stringify({ id: "alice", name: "Alice" }));
   vi.stubGlobal("fetch", (path: string, init: SentRequest) => {
     sent.push(`${path} ${init.body}`);
 
@@ -180,10 +181,24 @@ it("forgets the rest when the account changes, without cancelling the next accou
   useWorkoutTimer.getState().startRest(3);
   await vi.advanceTimersByTimeAsync(1000);
   sent = [];
+  worker.localStorage.setItem("gym_user@v1", JSON.stringify({ id: "bob", name: "Bob" }));
   useStore.setState({ user: { id: "bob", name: "Bob" } });
   await vi.advanceTimersByTimeAsync(1000);
 
   expect(useWorkoutTimer.getState().timer).toBeNull();
+  expect(await notificationFor(generic)).toBe(generic.body);
+  expect(sent).toEqual([]);
+});
+
+it("leaves the next account alone when another tab signed in as someone else", async () => {
+  useWorkoutTimer.getState().startRest(3);
+  await vi.advanceTimersByTimeAsync(1000);
+  sent = [];
+  // The other tab clears the note and changes the login; this tab's store never hears of it.
+  stored.clear();
+  worker.localStorage.setItem("gym_user@v1", JSON.stringify({ id: "bob", name: "Bob" }));
+  await vi.advanceTimersByTimeAsync(3000);
+
   expect(await notificationFor(generic)).toBe(generic.body);
   expect(sent).toEqual([]);
 });
@@ -195,6 +210,7 @@ it("forgets a rest left by an earlier visit when that account signs out", async 
   const reopened = await import("@/app/store/useStore");
   await import("@/features/workout/useWorkoutTimer");
   reopened.useStore.setState({ user: { id: "alice", name: "Alice" } });
+  worker.localStorage.removeItem("gym_user@v1");
   reopened.useStore.setState({ user: null });
   await vi.advanceTimersByTimeAsync(0);
 
