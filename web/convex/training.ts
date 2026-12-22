@@ -126,13 +126,22 @@ function validateChangeKeys(changes: RecordChange[]) {
   }
 }
 
+// The result tells a browser whether its copy was current when it saved: when
+// `previous` is the revision it already holds, it can keep its own copy instead
+// of downloading the whole history again.
 export const commit = mutation({
   args: { changes: v.array(changeValidator) },
   handler: async (ctx, args) => {
     const uid = await owner(ctx);
 
     validateChangeKeys(args.changes);
-    const rows = await pMap(args.changes, ({ key }) => recordFor(ctx, uid, key), recordConcurrency);
+
+    const [profile, rows] = await Promise.all([
+      profileFor(ctx, uid),
+      pMap(args.changes, ({ key }) => recordFor(ctx, uid, key), recordConcurrency),
+    ]);
+
+    const previous = profile?.revision ?? 0;
 
     const pending = args.changes.flatMap((change, index) => {
       const row = rows[index];
@@ -170,17 +179,19 @@ export const commit = mutation({
       recordConcurrency,
     );
 
-    if (pending.length) {
-      const profile = await profileFor(ctx, uid);
-
-      const revision = Math.max(Date.now(), (profile?.revision ?? 0) + 1);
-
-      if (profile) {
-        await ctx.db.patch(profile._id, { revision });
-      } else {
-        await ctx.db.insert("profiles", { owner: uid, revision });
-      }
+    if (!pending.length) {
+      return { previous, revision: previous };
     }
+
+    const revision = Math.max(Date.now(), previous + 1);
+
+    if (profile) {
+      await ctx.db.patch(profile._id, { revision });
+    } else {
+      await ctx.db.insert("profiles", { owner: uid, revision });
+    }
+
+    return { previous, revision };
   },
 });
 

@@ -20,7 +20,15 @@ const snapshot = makeFunctionReference<"query", Record<string, never>, unknown>(
   "training:snapshot",
 );
 
-const commit = makeFunctionReference<"mutation", CommitValue, null>("training:commit");
+// About 100 bytes, against hundreds of kilobytes for the snapshot. It carries the
+// profile revision, which moves with every write.
+const summary = makeFunctionReference<"query", Record<string, never>, unknown>("training:summary");
+
+const commit = makeFunctionReference<"mutation", CommitValue, unknown>("training:commit");
+
+const summarySchema = v.object({ lastSync: v.nullable(v.number()) });
+
+const committedSchema = v.object({ previous: v.number(), revision: v.number() });
 
 function changesBetween(before: Partial<AppState>, after: Partial<AppState>): Change[] {
   const old = new Map(splitState(before).map((row) => [row.key, row.value]));
@@ -97,6 +105,10 @@ export class TrainingSync {
   private closed = false;
   private queue: Change[][];
   private known = new Map<string, string>();
+  // The server revision `known` was built on. Undefined forces a download.
+  private revision: number | undefined;
+  // The newest revision the server has announced.
+  private head = 0;
   private flushing: Promise<void> | undefined;
   private readonly key: string;
   private readonly uid: string;
@@ -129,6 +141,8 @@ export class TrainingSync {
     this.key = `gym_pending_convex:${uid}`;
     const cached = parseStoredState(localStorage.getItem(`gym_cache:${uid}`));
     this.known = new Map(splitState(cached ?? {}).map((row) => [row.key, row.value]));
+    // Pending edits shown before they are saved are cached with revision 0.
+    this.revision = cached?._ts || undefined;
     this.queue = readQueue(this.key);
 
     for (const batch of this.queue) {
@@ -200,33 +214,52 @@ export class TrainingSync {
       this.closed ? null : (await this.dependencies.credentials(this.uid)).token,
     );
     this.stop = client.onUpdate(
-      snapshot,
+      summary,
       {},
       (value) => {
-        if (!this.closed && !this.queue.length) {
-          this.accept(value);
+        this.observe(value);
+
+        if (!this.closed && !this.queue.length && this.revision !== this.head) {
+          void this.flush().catch(this.failed);
         }
       },
       this.failed,
     );
 
     try {
+      this.observe(await client.query(summary, {}));
       await this.flush();
-      const value = await client.query(snapshot, {});
-
-      if (!this.closed && !this.queue.length) {
-        this.accept(value);
-      }
     } catch (error) {
       this.failed(error);
       throw error;
     }
+  }
+  // eslint-disable-next-line anti-slop/no-unknown-parameters -- Convex subscription data is untrusted; anything but a valid summary counts as revision 0, which forces a download.
+  private observe(value: unknown) {
+    const parsed = v.safeParse(summarySchema, value);
+    this.head = parsed.success ? (parsed.output.lastSync ?? 0) : 0;
+
+    // Revisions only grow, so a lower one means the server data was replaced.
+    if (this.revision !== undefined && this.head < this.revision) {
+      this.revision = undefined;
+    }
+  }
+  // eslint-disable-next-line anti-slop/no-unknown-parameters -- Functions deployed before this result existed return null, which is treated as an unknown revision.
+  private advance(result: unknown) {
+    const parsed = v.safeParse(committedSchema, result);
+
+    // Another device wrote in between, so this copy is missing that change.
+    this.revision =
+      parsed.success && parsed.output.previous === this.revision
+        ? parsed.output.revision
+        : undefined;
   }
   // eslint-disable-next-line anti-slop/no-unknown-parameters -- Convex subscription data is untrusted; null resets state and every other value is immediately checked by parseStoredState before admission.
   private accept(value: unknown) {
     if (value === null) {
       this.known.clear();
       this.receive({});
+      this.revision = 0;
       this.problem = undefined;
       this.publish();
 
@@ -241,6 +274,7 @@ export class TrainingSync {
 
     this.known = new Map(splitState(state).map((row) => [row.key, row.value]));
     this.receive(state);
+    this.revision = state._ts;
     this.problem = undefined;
     this.publish();
   }
@@ -286,7 +320,10 @@ export class TrainingSync {
       (): Promise<void> | undefined => {
         this.flushing = undefined;
 
-        if (this.queue.length && this.client && !this.closed) {
+        // A change announced during the last download is not in it.
+        const missed = this.revision !== undefined && this.head > this.revision;
+
+        if ((this.queue.length || missed) && this.client && !this.closed) {
           return this.flush();
         }
 
@@ -319,23 +356,36 @@ export class TrainingSync {
 
     if (changes) {
       // Each batch assumes the preceding batch committed. flush drains the next batch after acknowledgment.
-      await client.mutation(commit, { changes });
+      const committed = await client.mutation(commit, { changes });
 
       if (this.closed) {
         return;
       }
 
       this.persistQueue(this.queue.slice(1));
+      this.advance(committed);
 
       if (this.queue.length) {
         return;
       }
     }
 
-    const value = await client.query(snapshot, {});
+    if (this.revision === undefined || this.head > this.revision) {
+      const value = await client.query(snapshot, {});
 
-    if (!this.closed && !this.queue.length) {
-      this.accept(value);
+      if (!this.closed && !this.queue.length) {
+        this.accept(value);
+      }
+    } else if (changes) {
+      this.accept(
+        joinState(
+          [...this.known].map(([key, value]) => ({ key, value })),
+          this.revision,
+        ),
+      );
+    } else {
+      this.problem = undefined;
+      this.publish();
     }
   }
   saveRecovery() {
@@ -406,6 +456,8 @@ export class TrainingSync {
       .filter((batch) => batch.length);
 
     this.persistQueue(next);
+    // `known` still holds the local side of the edits just dropped.
+    this.revision = undefined;
     this.problem = undefined;
     this.publish();
 

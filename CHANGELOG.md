@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Saving an edit, reconnecting and reopening the app no longer download the
+  whole training history when this device already has the current copy.
+- Logging a set stays instant however long the history is: the active workout is
+  saved on its own instead of copying and comparing every past workout.
 - Connecting an assistant now shows a consent page that names the client, where
   access will be sent and what it can do. The client receives an authorization
   code only after the signed-in user chooses Allow; Deny returns `access_denied`.
