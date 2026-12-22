@@ -18,6 +18,10 @@
   omit `workset` need to authorize again with that scope.
 - OAuth discovery now advertises only the scope used by `/mcp` in its protected
   resource metadata and declares issuer binding on authorization redirects.
+- The rest timer now names the next set, with its load and the plates per side,
+  on screen and in the notification that ends the rest. The unfinished workout
+  still never leaves the device: the notification arrives without it and is
+  completed there. It expires after five minutes instead of arriving hours late.
 
 ## Initial public release — 2026-08-30
 

@@ -4,6 +4,7 @@ import { api } from "@/shared/lib/api.js";
 import { translate } from "@/i18n/translate.js";
 import { toast } from "@/shared/lib/toast.js";
 import { useStore } from "@/app/store/useStore.js";
+import { nextSet } from "@/features/workout/next-set";
 import type { Timer, WorkTimer } from "@/shared/lib/types.js";
 
 const pushRestTimer = (seconds: number) => {
@@ -21,6 +22,45 @@ const cancelPushRestTimer = () => {
   }
 };
 
+const saveNote = async (note?: string) => {
+  const cache = await caches.open("set-and-signal-rest");
+
+  if (note) {
+    await cache.put("/next-set", new Response(note));
+  } else {
+    await cache.delete("/next-set");
+  }
+};
+
+// Null until the first write: an earlier visit may have left a note behind.
+let lastNote: string | null | undefined = null;
+
+let noteWrites: Promise<void> = Promise.resolve();
+
+// An unfinished workout never leaves this device, so the alert that ends a rest
+// arrives without it. sw.js adds the next set from this note when it shows one.
+// Writes keep their order: a late one must not bring back a cleared note.
+const writeNote = (note?: string) => {
+  if (note === lastNote || !("caches" in globalThis)) {
+    return;
+  }
+
+  lastNote = note;
+  noteWrites = noteWrites.then(() => saveNote(note)).catch(() => {});
+};
+
+// The alert can be delayed while the phone is offline, as long as rest alerts live.
+const noteNextSet = (endsAt: number, keepFor = 300_000) => {
+  const { user, appState } = useStore.getState();
+  const next = user && nextSet(appState);
+
+  writeNote(
+    next
+      ? JSON.stringify({ endsAt, until: endsAt + keepFor, body: `${next.title}\n${next.load}` })
+      : undefined,
+  );
+};
+
 let restIntervalId: number | undefined;
 
 let updateRestTimer: (() => void) | null = null;
@@ -30,6 +70,20 @@ let workIntervalId: number | undefined;
 let updateWorkTimer: (() => void) | null = null;
 
 let onWorkComplete: ((elapsedSeconds: number) => void) | null = null;
+
+// Ends the countdown on this device only; the server's alert is separate.
+const endRest = () => {
+  clearInterval(restIntervalId);
+  restIntervalId = undefined;
+
+  if (updateRestTimer) {
+    document.removeEventListener("visibilitychange", updateRestTimer);
+  }
+
+  updateRestTimer = null;
+  writeNote();
+  useWorkoutTimer.setState({ timer: null });
+};
 
 interface WorkoutTimerState {
   timer: Timer | null;
@@ -51,6 +105,7 @@ export const useWorkoutTimer = create<WorkoutTimerState>()((set, get) => ({
     const endsAt = Date.now() + seconds * 1000;
     set({ timer: { left: seconds, total: seconds, endsAt } });
     pushRestTimer(seconds);
+    noteNextSet(endsAt);
     updateRestTimer = () => {
       const timer = get().timer;
 
@@ -59,6 +114,8 @@ export const useWorkoutTimer = create<WorkoutTimerState>()((set, get) => ({
       }
 
       const left = Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
+
+      noteNextSet(timer.endsAt); // the set may have been edited during the rest
 
       if (left === timer.left) {
         return;
@@ -73,6 +130,8 @@ export const useWorkoutTimer = create<WorkoutTimerState>()((set, get) => ({
         vibrate([200, 100, 200]);
         toast(translate("workout.restOverNextSet", "Rest over — next set!"));
         get().stopRest();
+        // The alert may already be on its way, too late for this cancel.
+        noteNextSet(timer.endsAt, 10_000);
 
         return;
       }
@@ -103,32 +162,18 @@ export const useWorkoutTimer = create<WorkoutTimerState>()((set, get) => ({
       return;
     }
 
-    set({
-      timer: {
-        ...timer,
-        left,
-        total: timer.total + seconds,
-        endsAt: timer.endsAt + seconds * 1000,
-      },
-    });
+    const endsAt = timer.endsAt + seconds * 1000;
+    set({ timer: { ...timer, left, total: timer.total + seconds, endsAt } });
     pushRestTimer(left);
+    noteNextSet(endsAt);
   },
 
   stopRest() {
-    clearInterval(restIntervalId);
-    restIntervalId = undefined;
-
-    if (updateRestTimer) {
-      document.removeEventListener("visibilitychange", updateRestTimer);
-    }
-
-    updateRestTimer = null;
-
     if (get().timer) {
       cancelPushRestTimer();
     }
 
-    set({ timer: null });
+    endRest();
   },
 
   startWork(seconds, label, onDone) {
@@ -209,3 +254,11 @@ export const useWorkoutTimer = create<WorkoutTimerState>()((set, get) => ({
     set({ work: null });
   },
 }));
+
+// A rest belongs to the account that started it. Cancelling its alert here would
+// reach the next account's timer instead, so only this device forgets it.
+useStore.subscribe((state, previous) => {
+  if (previous.user && state.user?.id !== previous.user.id) {
+    endRest();
+  }
+});

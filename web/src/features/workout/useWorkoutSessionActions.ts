@@ -157,6 +157,7 @@ export function useWorkoutSessionActions({
     let askTop = false;
     let exerciseDone = false;
     let workoutDone = false;
+    let resting = false;
     mutEntry(idx, (entry) => {
       const set = entry.sets[setIdx];
 
@@ -181,7 +182,7 @@ export function useWorkoutSessionActions({
       );
 
       if (isLastExercise && !unitDone) {
-        startRest(activeWorkout.sessionPlan?.restSec ?? appState.restSec);
+        resting = true;
       } else if (unitDone) {
         stopRest();
       }
@@ -203,6 +204,11 @@ export function useWorkoutSessionActions({
         }
       }
     });
+
+    // The rest alert names the next open set, so this one has to be saved first.
+    if (resting) {
+      startRest(activeWorkout.sessionPlan?.restSec ?? appState.restSec);
+    }
 
     if (askTop) {
       setWorkoutSheet({ type: "top-weight", entryIdx: idx });
