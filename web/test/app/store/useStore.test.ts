@@ -41,3 +41,40 @@ it("leaves the account and edits intact if sign-out cannot save", async () => {
   expect(saved.get("gym_pending_convex:alice")).toBe("pending edits");
   expect(fake.fetch).not.toHaveBeenCalled();
 });
+
+it("saves a logged set on the device without touching or syncing the history", () => {
+  useStore.getState().setUser({ id: "alice", name: "Alice" });
+  const before = useStore.getState().appState;
+
+  const active = {
+    id: "w1",
+    d: "2026-12-22",
+    start: 1,
+    routineId: null,
+    name: "Push",
+    bw: null,
+    cur: 0,
+    entries: [
+      {
+        id: "0025",
+        target: { id: "0025", sets: 1 },
+        plan: null,
+        sets: [{ w: 60, r: 8, done: false }],
+      },
+    ],
+  };
+
+  useStore.setState({ appState: { ...before, active } });
+
+  // No training connection exists yet, so an edit that tried to sync would throw.
+  useStore.getState().updateActive((draft) => {
+    draft.entries[0].sets[0].done = true;
+  });
+
+  const { appState } = useStore.getState();
+  expect(appState.active?.entries[0].sets[0].done).toBe(true);
+  expect(active.entries[0].sets[0].done).toBe(false);
+  expect(appState.workouts).toBe(before.workouts);
+  expect(JSON.parse(saved.get("gym_active:alice") ?? "null")).toEqual(appState.active);
+  expect(saved.has("gym_pending_convex:alice")).toBe(false);
+});

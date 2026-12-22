@@ -101,12 +101,8 @@ export function TopWeight({ entryIdx, close, setWorkoutSheet }: TopWeightProps) 
       if (isLastUnit) {
         setWorkoutSheet({ type: "workout-complete" });
       } else {
-        useStore.getState().update((state) => {
-          const activeWorkout = state.active;
-
-          if (activeWorkout) {
-            activeWorkout.cur = units[unitIdx + 1][0];
-          }
+        useStore.getState().updateActive((active) => {
+          active.cur = units[unitIdx + 1][0];
         });
       }
     } else {

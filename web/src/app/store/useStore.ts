@@ -6,7 +6,7 @@ import { registerCustom } from "@/domain/exercises/exercise-registry.js";
 import { DEMO, DEMO_SEEDED } from "@/shared/lib/demo.js";
 import { MOBILE, nativeLoad, nativeSave, syncReminder } from "@/shared/lib/mobile.js";
 import { DEFAULT_APP_STATE } from "@/domain/training/default-state.js";
-import type { AppState, StoreState, User } from "@/shared/lib/types.js";
+import type { ActiveWorkout, AppState, StoreState, User } from "@/shared/lib/types.js";
 import { parseStoredState, parseUser } from "@/shared/lib/schemas.js";
 
 const STATE_STORAGE_KEY = "gym_state_v1";
@@ -50,6 +50,7 @@ export const hasData = (appState: Partial<AppState>) =>
 
 interface StoreActions {
   update: (mutate: (draft: AppState) => void, push?: boolean) => void;
+  updateActive: (mutate: (draft: ActiveWorkout) => void) => void;
   replaceState: (nextState: AppState, push?: boolean) => void;
   setGuest: (isGuest: boolean) => void;
   setUser: (user: User | null) => void;
@@ -194,6 +195,19 @@ export const useStore = create<Store>()((set, get) => {
       const nextState = cloneValue(get().appState);
       mutate(nextState);
       persist(nextState, push);
+    },
+    // The active workout never syncs, so logging a set copies and saves only the
+    // workout. Everything else, the history above all, is shared by reference.
+    updateActive(mutate) {
+      const { appState } = get();
+
+      if (!appState.active) {
+        return;
+      }
+
+      const active = cloneValue(appState.active);
+      mutate(active);
+      persist({ ...appState, active }, false);
     },
     replaceState(nextState, push = false) {
       persist(cloneValue(nextState), push);
