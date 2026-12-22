@@ -26,8 +26,13 @@ const cancelPushRestTimer = () => {
   }
 };
 
-const saveNote = async (note?: string) => {
+const saveNote = async (account: string | undefined, note?: string) => {
   const cache = await caches.open("set-and-signal-rest");
+
+  // A queued write may outlive the login that requested it.
+  if (storedUser()?.id !== account) {
+    return;
+  }
 
   if (note) {
     await cache.put("/next-set", new Response(note));
@@ -49,8 +54,9 @@ const writeNote = (note?: string) => {
     return;
   }
 
+  const account = useStore.getState().user?.id;
   lastNote = note;
-  noteWrites = noteWrites.then(() => saveNote(note)).catch(() => {});
+  noteWrites = noteWrites.then(() => saveNote(account, note)).catch(() => {});
 };
 
 // The alert can be delayed while the phone is offline, as long as rest alerts live.

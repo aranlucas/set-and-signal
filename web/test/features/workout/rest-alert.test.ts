@@ -190,6 +190,14 @@ it("forgets the rest when the account changes, without cancelling the next accou
   expect(sent).toEqual([]);
 });
 
+it("discards a pending note if another tab changes the login before it is saved", async () => {
+  useWorkoutTimer.getState().startRest(3);
+  worker.localStorage.setItem("gym_user@v1", JSON.stringify({ id: "bob", name: "Bob" }));
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(await notificationFor(generic)).toBe(generic.body);
+});
+
 it("leaves the next account alone when another tab signed in as someone else", async () => {
   useWorkoutTimer.getState().startRest(3);
   await vi.advanceTimersByTimeAsync(1000);
