@@ -81,7 +81,7 @@ type Service struct {
 	// send is the seam between Service and the actual push delivery so tests
 	// can capture or stub requests. The default posts via webpush-go with
 	// urgency high.
-	send func(sub store.PushSub, payload []byte) error
+	send func(sub store.PushSub, payload []byte, ttl int) error
 
 	mu     sync.Mutex
 	timers map[string]*time.Timer // userId -> pending rest timer
@@ -145,7 +145,11 @@ func (p *Service) PublicKey() string { return p.pub }
 // otherwise send "TTL: 0" = deliver-or-discard.)
 const messageTTL = 2419200 // seconds; matches web-push's JS default
 
-func (p *Service) deliver(sub store.PushSub, payload []byte) error {
+// restTTL drops a rest alert that could not be delivered in time: "rest over"
+// is noise once the phone reconnects after the session.
+const restTTL = 300 // seconds
+
+func (p *Service) deliver(sub store.PushSub, payload []byte, ttl int) error {
 	resp, err := webpush.SendNotification(payload, &webpush.Subscription{
 		Endpoint: sub.Endpoint,
 		Keys:     webpush.Keys{Auth: sub.Auth, P256dh: sub.P256DH},
@@ -154,7 +158,7 @@ func (p *Service) deliver(sub store.PushSub, payload []byte) error {
 		VAPIDPublicKey:  p.pub,
 		VAPIDPrivateKey: p.priv,
 		Urgency:         webpush.UrgencyHigh,
-		TTL:             messageTTL,
+		TTL:             ttl,
 		// webpush-go falls back to an http.Client with no timeout, so one
 		// hung push endpoint would stall handlers and the reminder loop
 		// forever. Bound every send.
@@ -175,6 +179,10 @@ func (p *Service) deliver(sub store.PushSub, payload []byte) error {
 // SendTo delivers {title, body, tag} to every subscription owned by uid,
 // pruning subscriptions the push service reports gone (404/410).
 func (p *Service) SendTo(uid, title, body, tag string) {
+	p.sendWithTTL(uid, title, body, tag, messageTTL)
+}
+
+func (p *Service) sendWithTTL(uid, title, body, tag string, ttl int) {
 	subs, err := p.st.SubsByUser(uid)
 	if err != nil {
 		p.log.Printf("list subs for %s: %v", uid, err)
@@ -185,7 +193,7 @@ func (p *Service) SendTo(uid, title, body, tag string) {
 		return
 	}
 	for _, sub := range subs {
-		err := p.send(sub, payload)
+		err := p.send(sub, payload, ttl)
 		if err == nil {
 			continue
 		}
@@ -233,7 +241,7 @@ func (p *Service) restTimerFired(uid string, timer *time.Timer) {
 	}
 	delete(p.timers, uid)
 	p.mu.Unlock()
-	p.SendTo(uid, "Rest over 💪", "Time for your next set.", "rest-timer")
+	p.sendWithTTL(uid, "Rest over 💪", "Time for your next set.", "rest-timer", restTTL)
 }
 
 // CancelRestTimer disarms the pending rest timer, if any.
