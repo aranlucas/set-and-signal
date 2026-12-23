@@ -1,3 +1,4 @@
+import { handleAction } from "@/shared/lib/action";
 import * as validation from "valibot";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -186,7 +187,11 @@ function BodyweightEntryForm({
   };
 
   return (
-    <form onSubmit={(event) => void handleSubmit(submit, () => toast(invalidWeightMessage))(event)}>
+    <form
+      onSubmit={(event) =>
+        handleAction(handleSubmit(submit, () => toast(invalidWeightMessage))(event))
+      }
+    >
       <Controller
         control={control}
         name="weight"
@@ -231,13 +236,13 @@ export function PreWorkoutBodyweightSheet({
         }}
       />
       <div className="mt-2 flex flex-col gap-0.5">
-        <Button variant="quiet" onClick={() => void onDone(null)}>
+        <Button variant="quiet" onClick={() => handleAction(onDone(null))}>
           {t("weight.startWithoutWeighing", "Start without weighing in")}
         </Button>
         <Button
           variant="quiet"
 
-          onClick={() => void onChooseDifferentWorkout()}
+          onClick={() => handleAction(onChooseDifferentWorkout())}
         >
           <Icon name="reset" />
           {t("weight.chooseDifferentWorkout", "Choose a different workout")}
@@ -347,7 +352,11 @@ export function GoalSheet({ close }: GoalSheetProps) {
           "Your goal is drawn as a line through the weight charts, and gains/losses are colored by whether they move toward it.",
         )}
       </div>
-      <form onSubmit={(event) => void handleSubmit(save, () => toast(invalidWeightMessage))(event)}>
+      <form
+        onSubmit={(event) =>
+          handleAction(handleSubmit(save, () => toast(invalidWeightMessage))(event))
+        }
+      >
         <Controller
           control={control}
           name="weight"

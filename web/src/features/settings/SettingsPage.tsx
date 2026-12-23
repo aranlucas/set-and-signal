@@ -1,3 +1,4 @@
+import { handleAction } from "@/shared/lib/action";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
@@ -42,7 +43,7 @@ function SettingsContent() {
         <Button
           variant="circle"
           className="flex size-9 flex-none items-center justify-center active:scale-95"
-          onClick={() => void navigate({ to: "/home" })}
+          onClick={() => handleAction(navigate({ to: "/home" }))}
           aria-label={t("navigation.home", "Home")}
         >
           <Icon name="chevronLeft" />
