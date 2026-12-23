@@ -18,6 +18,7 @@
     "build": "pnpm --dir web build && go build -o build/ ./cmd/...",
     "test": "vitest run --root web",
     "pretest": "go test ./... && pnpm --dir web instructions:generate",
+    "verify": "go test -race ./... && go vet ./... && go fix -diff ./... && go -C .railway test ./... && go -C .railway vet ./... && pnpm format:check && pnpm --dir web lint:strict && pnpm --dir web test && pnpm build && git diff --check && pnpm exec e2e run",
     "check": "pnpm format:check && pnpm --dir web format && pnpm typecheck && pnpm --dir web lint:strict && go vet ./... && go fix -diff ./... && pnpm test"
   },
   "devDependencies": {
