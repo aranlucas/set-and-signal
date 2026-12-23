@@ -39,12 +39,6 @@ var (
 	})
 )
 
-// All returns the full catalog (read-only; do not mutate).
-func All() []Exercise {
-	load()
-	return all
-}
-
 // Lookup returns a catalog exercise by id.
 func Lookup(id string) (Exercise, bool) {
 	load()

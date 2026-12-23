@@ -59,17 +59,6 @@ func CloneWeekSchedule(week WeekSchedule) WeekSchedule {
 	return out
 }
 
-func cloneDayPlan(plan DayPlanMap) DayPlanMap {
-	if plan == nil {
-		return nil
-	}
-	out := make(DayPlanMap, len(plan))
-	for day, entry := range plan {
-		out[day] = MCPDayPlan{Rest: entry.Rest, Sessions: CloneDaySessions(entry.Sessions)}
-	}
-	return out
-}
-
 func DaySessionsEqual(a, b []MCPDaySession) bool {
 	if len(a) != len(b) {
 		return false

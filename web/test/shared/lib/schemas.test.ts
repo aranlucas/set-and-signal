@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   appStatePatch,
-  configResponse,
   parsePayload,
   parseStoredState,
   sessionResponse,
@@ -11,12 +10,6 @@ import { DEFAULT_APP_STATE } from "@/domain/training/default-state";
 describe("runtime payload schemas", () => {
   it("defaults new profiles to pounds", () => {
     expect(DEFAULT_APP_STATE.unit).toBe("lb");
-  });
-
-  it("accepts the small public config contract", () => {
-    expect(parsePayload(configResponse, { mcp_url: "https://example.org/mcp" })).toEqual({
-      mcp_url: "https://example.org/mcp",
-    });
   });
 
   it("rejects malformed session identities instead of trusting a cast", () => {
