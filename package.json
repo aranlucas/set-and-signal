@@ -17,7 +17,8 @@
     "prepare": "husky",
     "build": "pnpm --dir web build && go build -o build/ ./cmd/...",
     "test": "vitest run --root web",
-    "pretest": "go test ./... && pnpm --dir web instructions:generate"
+    "pretest": "go test ./... && pnpm --dir web instructions:generate",
+    "check": "pnpm format:check && pnpm --dir web format && pnpm typecheck && pnpm --dir web lint:strict && go vet ./... && go fix -diff ./... && pnpm test"
   },
   "devDependencies": {
     "@aranlucas/oxforge": "^0.3.4",
