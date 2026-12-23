@@ -264,19 +264,8 @@ const userSchema = v.object({
 
 export const sessionResponse = v.object({ user: v.nullable(userSchema) });
 
-export const authResponse = v.object({ user: userSchema });
-
-export const configResponse = v.object({
-  oidc_providers: v.optional(v.array(v.string())),
-  mcp_url: v.optional(v.string()),
-});
-
 export const pushKeyResponse = v.object({
   key: v.pipe(v.string(), v.minLength(1)),
-});
-
-export const dataResponse = v.object({
-  state: v.optional(v.nullable(appStatePatch)),
 });
 
 const adminLiveInfo = v.object({

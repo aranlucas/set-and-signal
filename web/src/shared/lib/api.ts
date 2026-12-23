@@ -1,15 +1,12 @@
 import * as validation from "valibot";
 import {
   jsonValue,
-  configResponse,
   parsePayload,
   payloadMessage,
   pushKeyResponse,
   sessionResponse,
 } from "@/shared/lib/schemas.js";
 import type { JsonValue, PayloadSchema } from "@/shared/lib/schemas.js";
-
-export const IS_APPLE = /iPhone|iPad|iPod|Macintosh/u.test(navigator.userAgent);
 
 export const IS_ANDROID = /Android/u.test(navigator.userAgent);
 
@@ -44,8 +41,6 @@ export async function apiParsed<T>(
 ): Promise<T> {
   return parsePayload(schema, await api(path, opts));
 }
-
-export const getConfig = () => apiParsed("/api/config", configResponse);
 
 export const getSession = () => apiParsed("/api/me", sessionResponse);
 

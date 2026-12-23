@@ -224,10 +224,6 @@ func (s *Server) userPayload(u store.User) userPayload {
 	return userPayload{ID: u.ID, Name: u.Name, Admin: s.isAdmin(&u)}
 }
 
-func (s *Server) setCookie(u *store.User) string {
-	return s.Sess.Cookie(u.ID, u.SV, s.Cfg.Origin).String()
-}
-
 func (s *Server) clearCookie() string {
 	return s.Sess.ClearCookie(s.Cfg.Origin).String()
 }
