@@ -1,3 +1,4 @@
+import { handleAction } from "@/shared/lib/action";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -131,10 +132,12 @@ export function TopWeight({ entryIdx, close, setWorkoutSheet }: TopWeightProps) 
       </div>
       <form
         onSubmit={(event) =>
-          void handleSubmit(
-            (values) => commit(values, unitDone),
-            () => toast(invalidWeightMessage),
-          )(event)
+          handleAction(
+            handleSubmit(
+              (values) => commit(values, unitDone),
+              () => toast(invalidWeightMessage),
+            )(event),
+          )
         }
       >
         <Controller
@@ -172,10 +175,12 @@ export function TopWeight({ entryIdx, close, setWorkoutSheet }: TopWeightProps) 
               variant="quiet"
 
               onClick={() =>
-                void handleSubmit(
-                  (values) => commit(values, false),
-                  () => toast(invalidWeightMessage),
-                )()
+                handleAction(
+                  handleSubmit(
+                    (values) => commit(values, false),
+                    () => toast(invalidWeightMessage),
+                  )(),
+                )
               }
             >
               {t("workout.completion.justClose", "Just close")}
@@ -366,7 +371,7 @@ export function FinishSummary({ workout, prs, e1prs = EMPTY_E1PRS, close }: Fini
         variant="default"
         onClick={() => {
           void close()
-            .then(() => void nav({ to: "/home" }))
+            .then(() => nav({ to: "/home" }))
             .catch(console.error);
         }}
       >
