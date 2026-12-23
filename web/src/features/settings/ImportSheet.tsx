@@ -1,3 +1,4 @@
+import { handleAction } from "@/shared/lib/action";
 import { useTranslation } from "react-i18next";
 import { useStore } from "@/app/store/useStore";
 import { fmtDate } from "@/shared/lib/format";
@@ -134,7 +135,7 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
             ? t("common.import", "Import")
             : t("import.nothingNewImport", "Nothing new to import")}
         </Button>
-        <Button variant="quiet" className="w-full" onClick={() => void close()}>
+        <Button variant="quiet" className="w-full" onClick={() => handleAction(close())}>
           {t("common.cancel", "Cancel")}
         </Button>
       </SpaceBetween>

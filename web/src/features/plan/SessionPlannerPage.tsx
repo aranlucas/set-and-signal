@@ -1,3 +1,4 @@
+import { handleAction } from "@/shared/lib/action";
 import type { Routine } from "@/shared/lib/types";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -146,7 +147,7 @@ function SessionPlanner({ account }: SessionPlannerProps) {
         variant="plain"
         size="sm"
         className="min-h-11"
-        onClick={() => void nav({ to: "/plan" })}
+        onClick={() => handleAction(nav({ to: "/plan" }))}
       >
         <Icon name="chevronLeft" />
         {t("sessionPlan.back", "Back to Plan")}
@@ -247,7 +248,11 @@ function SessionPlanner({ account }: SessionPlannerProps) {
               </div>
               {saved ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => void nav({ to: "/plan/r/$id", params: { id: saved.id } })}>
+                  <Button
+                    onClick={() =>
+                      handleAction(nav({ to: "/plan/r/$id", params: { id: saved.id } }))
+                    }
+                  >
                     {t("sessionPlan.editCopy", "Edit saved copy")}
                   </Button>
                   <Button variant="secondary" disabled={!undoable} onClick={undo}>
