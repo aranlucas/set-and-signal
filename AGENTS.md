@@ -26,3 +26,9 @@ Before hand-writing general-purpose code, use a well-maintained library: activel
 - Protect contracts, not incidental internal structure.
 - Distinguish temporary development scaffolding from checks worth maintaining.
 - Never delete or weaken a failing test just to make the suite pass.
+
+## Local verification
+
+After `pnpm install --frozen-lockfile`, run `pnpm verify` from the root (about a minute with warm caches).
+It checks Go and Railway, formatting, web lint and tests, both builds, whitespace and Chromium demo journeys.
+See [CONTRIBUTING.md](CONTRIBUTING.md#checks) for Linux browser prerequisites. Live Convex sync, private media and Railway plans are outside the default run.
