@@ -22,7 +22,7 @@
     "check": "pnpm format:check && pnpm --dir web format && pnpm typecheck && pnpm --dir web lint:strict && go vet ./... && go fix -diff ./... && pnpm test"
   },
   "devDependencies": {
-    "@aranlucas/oxforge": "^0.3.4",
+    "@aranlucas/oxforge": "^0.4.0",
     "@e2e-dev/web": "0.17.2",
     "e2e": "0.26.1",
     "husky": "^9.1.7",
