@@ -39,6 +39,12 @@ in the environment and never writes it to this repository. Before applying the
 file to a brand-new Railway project, create that optional variable or remove its
 entry if AI suggestions should remain disabled.
 
+The service's `build.watchPatterns` deploy every change except commits that only
+touch `.github/workflows/` or the Dependabot config. Those commits, and empty
+pushes, do not deploy automatically. Commits that also change app code, lockfiles,
+docs or `.railway/` still deploy. To redeploy such a commit, use **Deploy Latest
+Commit** in the Railway dashboard.
+
 The generated `opengym2.up.railway.app` hostname is kept as a compatibility
 boundary for OIDC callbacks, MCP resource identifiers and bookmarks. Add and verify a
 custom domain before changing `domains`, `ORIGIN`, `PUBLIC_URL`, and the registered callback

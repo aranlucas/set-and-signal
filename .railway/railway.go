@@ -26,6 +26,14 @@ func Railway() railway.Project {
 		"build": map[string]any{
 			"builder":          "RAILPACK",
 			"buildEnvironment": "V3",
+			// Skip deploys for commits that only change CI workflows or Dependabot
+			// config. Railway applies negations only after a preceding include.
+			"watchPatterns": []string{
+				"**",
+				"!/.github/workflows/**",
+				"!/.github/dependabot.yml",
+				"!/.github/dependabot.yaml",
+			},
 		},
 		"deploy": map[string]any{
 			"runtime":                 "V2",
