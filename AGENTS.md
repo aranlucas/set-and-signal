@@ -1,34 +1,16 @@
-## Scripts: native first
-
-Before adding a script file (`scripts/`, `bin/`, `tools/`, root `*.sh|*.py|*.mjs`) or a package script that runs one, take the first rung that works:
-
-1. A flag or subcommand of a tool the repo already uses (`<tool> --help`).
-2. Declarative config for that tool (`go.mod`, `pnpm-workspace.yaml`, `web/vite.config.ts`, `web/i18next.config.mjs`, `oxfmt.config.ts`, `web/oxfmt.config.ts`).
-3. A maintained plugin for that tool.
-4. A one-line package.json script that calls a native command.
-5. A test in the existing runner (go test for the API; Vitest for web), for anything that asserts.
-6. A custom script, only for behavior specific to this repo. Its first comment names the native rung it couldn't use and why. It has a test in the existing runner, and the PR that adds it quotes that comment.
-
-## Code: libraries first
-
-Before hand-writing general-purpose code, use a well-maintained library: actively released, widely adopted, typed, and a fit for this stack. Reach for one already in the dependencies first. Write custom code for domain logic and for the glue no library covers. A PR that adds a dependency says why it was picked; a PR that hand-writes something a library covers names the library and why it didn't fit.
-
-- Web server state → TanStack Query (`useQuery`/`useMutation`).
-- Web forms and runtime validation → React Hook Form and `valibot` using the existing resolver integration.
-- Go HTTP routing → `github.com/go-chi/chi/v5`.
-- Passkey authentication → `github.com/go-webauthn/webauthn` and `@simplewebauthn/browser`.
-
-## Tests: behavior first
-
-- Before adding a test, state the specific behavior it protects, a credible regression it would catch, and an independently justified expected result.
-- Prefer small, fast, reliable tests whose failures identify the broken behavior. Use integration/E2E tests for interactions isolated tests cannot establish.
-- Do not reproduce implementation logic in assertions or mocks.
-- Protect contracts, not incidental internal structure.
-- Distinguish temporary development scaffolding from checks worth maintaining.
-- Never delete or weaken a failing test just to make the suite pass.
-
-## Local verification
+## Verify
 
 After `pnpm install --frozen-lockfile`, run `pnpm verify` from the root (about a minute with warm caches).
-It checks Go and Railway, formatting, web lint and tests, both builds, whitespace and Chromium demo journeys.
-See [CONTRIBUTING.md](CONTRIBUTING.md#checks) for Linux browser prerequisites. Live Convex sync, private media and Railway plans are outside the default run.
+See [CONTRIBUTING.md](CONTRIBUTING.md#checks) for Linux browser prerequisites. Live Convex sync, private media and Railway plans are not covered.
+
+## Conventions
+
+- **Scripts:** before adding a script file or a package script that runs one, try a flag of an existing tool, its config, a maintained plugin, a one-line package script, then a test in the existing runner. A custom script is only for repo-specific behavior: its first comment says which native option failed and why, it has a test, and the PR quotes that comment.
+- **Libraries:** before hand-writing general-purpose code, use a maintained, typed library, preferring existing dependencies. A PR that adds a dependency says why; a PR that hand-writes covered functionality names the library and why it didn't fit. Use TanStack Query for web server state, React Hook Form with `valibot` for forms, and `chi` for Go routes.
+- **Tests:** first state the behavior protected, a credible regression, and an independently justified expected result. Test contracts, not internals; don't repeat implementation logic in assertions or mocks. Never delete or weaken a failing test to make the suite pass.
+
+## Data compatibility
+
+- `opengym-api`, `opengym.db`, `gym_state_v1`, `opengym_plan`, `workset-state.json` and the OAuth scope `workset` protect existing deployments, data, exports and grants. Don't rename them, or change API payloads or route paths, without a compatibility and migration plan.
+- Every training write must move `profiles.revision`, or devices keep their cached copy.
+- Unknown export fields must survive typed Go mutations.
