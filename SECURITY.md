@@ -15,11 +15,11 @@ account that owns the repository and include:
 - any proposed mitigation and whether the report is safe to reproduce.
 
 Allow reasonable time for a fix before public disclosure. Rotate any exposed
-OAuth, VAPID, session, database, or OpenRouter credentials immediately.
+OAuth, VAPID, session, database, or ZeroRouter credentials immediately.
 
 ## Deployment baseline
 
 Use HTTPS for `PUBLIC_URL` and OAuth callbacks, keep `/data` on a private volume,
 set a strong invite/admin policy, and never commit `.env` or provider secrets.
-The optional OpenRouter feature sends selected prompts to that provider; disable
+The optional ZeroRouter feature sends selected prompts to that provider; disable
 it when that data flow is not acceptable.

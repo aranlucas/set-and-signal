@@ -61,8 +61,8 @@ func Railway() railway.Project {
 		"env": map[string]any{
 			"DATA_DIR":                  "/data",
 			"CONVEX_URL":                "https://cheerful-peacock-198.convex.cloud",
-			"OPENROUTER_API_KEY":        railway.Preserve(),
-			"OPENROUTER_MODEL":          "openrouter/free",
+			"ZEROROUTER_API_KEY":        railway.Preserve(),
+			"ZEROROUTER_MODEL":          "auto",
 			"ORIGIN":                    publicOrigin,
 			"PUBLIC_URL":                publicOrigin,
 			"SHARED_AUTH_CLIENT_ID":     railway.Preserve(),
