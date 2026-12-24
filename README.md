@@ -43,7 +43,7 @@ with the public origin. See the [Railway guide](.railway/README.md) for the
 existing infrastructure and data-volume precautions.
 
 A deployment operator controls the API, Convex project, and persistent volume.
-The optional OpenRouter feature sends selected prompts to that provider; review
+The optional ZeroRouter feature sends selected prompts to that provider; review
 [SECURITY.md](SECURITY.md) before exposing an instance to other users.
 
 ## Contributing and reference

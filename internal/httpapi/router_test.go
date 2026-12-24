@@ -550,8 +550,8 @@ func TestAIStatus(t *testing.T) {
 		t.Fatalf("status = %d %v", resp.StatusCode, body)
 	}
 
-	e.srv.Cfg.OpenRouterModel = "openai/gpt-4o-mini"
-	e.srv.AI = &ai.Client{APIKey: "", Model: e.srv.Cfg.OpenRouterModel}
+	e.srv.Cfg.ZeroRouterModel = "openai/gpt-4o-mini"
+	e.srv.AI = &ai.Client{APIKey: "", Model: e.srv.Cfg.ZeroRouterModel}
 	_, body = e.do("GET", "/api/ai/status", "", "")
 	if body["model"] != "openai/gpt-4o-mini" || body["enabled"] != false {
 		t.Fatalf("status model/enabled = %v", body)
@@ -565,7 +565,7 @@ func TestAINextWorkoutUnconfigured(t *testing.T) {
 		t.Fatalf("unauthenticated = %d %v", resp.StatusCode, b)
 	}
 	if resp, b := e.do("POST", "/api/ai/next-workout", `{"digest":{}}`, "bearer"); resp.StatusCode != 503 ||
-		errOf(b) != "AI planning is not configured on this instance (set OPENROUTER_API_KEY)" {
+		errOf(b) != "AI planning is not configured on this instance (set ZEROROUTER_API_KEY)" {
 		t.Fatalf("unconfigured = %d %v", resp.StatusCode, b)
 	}
 }
@@ -642,7 +642,7 @@ func TestAINextWorkoutWithStub(t *testing.T) {
 	}))
 	stubClient := stub.Client()
 	e.srv.AI = &ai.Client{APIKey: "k", Model: "m", BaseURL: stub.URL, HTTP: stubClient}
-	e.srv.Cfg.OpenRouterModel = "m"
+	e.srv.Cfg.ZeroRouterModel = "m"
 
 	// Structured Outputs decode directly into the validated response DTO.
 	resp, body := e.do("POST", "/api/ai/next-workout", `{"digest":{"recent":["w1"]}}`, "cookie")
@@ -672,10 +672,9 @@ func TestAINextWorkoutWithStub(t *testing.T) {
 	if lastBody["temperature"] != 0.4 || lastBody["max_output_tokens"] != float64(1500) || lastBody["model"] != "m" {
 		t.Fatalf("stub request = %v", lastBody)
 	}
-	provider := lastBody["provider"].(map[string]any)
 	textConfig := lastBody["text"].(map[string]any)
 	responseFormat := textConfig["format"].(map[string]any)
-	if provider["require_parameters"] != true || responseFormat["type"] != "json_schema" {
+	if responseFormat["type"] != "json_schema" {
 		t.Fatalf("structured output request = %v", lastBody)
 	}
 

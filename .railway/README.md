@@ -34,7 +34,7 @@ railway config plan
 railway config apply
 ```
 
-`OPENROUTER_API_KEY` uses `railway.Preserve()`: Railway retains the value already stored
+`ZEROROUTER_API_KEY` uses `railway.Preserve()`: Railway retains the value already stored
 in the environment and never writes it to this repository. Before applying the
 file to a brand-new Railway project, create that optional variable or remove its
 entry if AI suggestions should remain disabled.
