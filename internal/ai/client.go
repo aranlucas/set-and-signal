@@ -123,9 +123,6 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, error) {
 		option.WithMaxRetries(0),
 		option.WithHeader("HTTP-Referer", c.Origin),
 		option.WithHeader("X-Title", "Set & Signal"),
-		// ZeroRouter stores whole requests by default. Keep only request metadata,
-		// not training logs.
-		option.WithHeader("x-zerorouter-omit-trace", "1"),
 	)
 	params := responses.ResponseNewParams{
 		Model:           openai.ResponsesModel(c.Model),
