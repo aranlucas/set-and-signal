@@ -158,14 +158,19 @@ func (s *Server) finish(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	sub, err := s.browserSubject(ctx, q.Get("code"), cookie.Value)
+	id, err := s.browserIdentity(ctx, q.Get("code"), cookie.Value)
 	if err != nil {
 		http.Error(w, "Invalid identity", 401)
 		return
 	}
-	u, err := s.user(sub)
+	// Shared Auth decides who has an account, so a verified first sign-in needs no local approval.
+	if err := s.ST.EnsureSharedUser(id.subject, id.name); err != nil {
+		http.Error(w, "Sign-in is unavailable. Try again.", 500)
+		return
+	}
+	u, err := s.user(id.subject)
 	if err != nil {
-		http.Error(w, "Account unavailable. Ask the operator to link your account.", 403)
+		http.Error(w, "This account is disabled.", 403)
 		return
 	}
 	s.setSessionCookie(w, u)
@@ -176,20 +181,28 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, u *store.User) {
 	http.SetCookie(w, s.Sess.Cookie(u.ID, u.SV, s.Cfg.PublicURL))
 }
 
-// The linked local profile owns the display name. Only the verified subject selects it.
-func (s *Server) browserSubject(ctx context.Context, code, verifier string) (string, error) {
+type browserIdentity struct{ subject, name string }
+
+// Only the verified subject selects a profile. The name is used once, to create it.
+func (s *Server) browserIdentity(ctx context.Context, code, verifier string) (browserIdentity, error) {
 	tokens, err := s.client.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return "", err
+		return browserIdentity{}, err
 	}
 	raw, _ := tokens.Extra("id_token").(string)
 	id, err := s.identity.Verify(ctx, raw)
-	if err != nil || id.Subject == "" || id.Nonce != binding("nonce", verifier) {
-		return "", errors.New("invalid identity")
+	if err != nil || strings.TrimSpace(id.Subject) == "" || id.Nonce != binding("nonce", verifier) {
+		return browserIdentity{}, errors.New("invalid identity")
 	}
 	info, err := s.provider.UserInfo(ctx, oauth2.StaticTokenSource(tokens))
 	if err != nil || info.Subject != id.Subject {
-		return "", errors.New("invalid UserInfo subject")
+		return browserIdentity{}, errors.New("invalid UserInfo subject")
 	}
-	return id.Subject, nil
+	var claims struct {
+		Name string `json:"name"`
+	}
+	if err := info.Claims(&claims); err != nil {
+		return browserIdentity{}, errors.New("invalid UserInfo claims")
+	}
+	return browserIdentity{subject: id.Subject, name: claims.Name}, nil
 }

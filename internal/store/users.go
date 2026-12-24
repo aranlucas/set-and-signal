@@ -1,9 +1,11 @@
 package store
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // User mirrors the users table. Only ID and Name serialize toward the API
@@ -30,6 +32,40 @@ func (s *Store) CreateUser(u User) error {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return errors.New("store: create user inserted no rows")
+	}
+	return nil
+}
+
+// EnsureSharedUser creates an ordinary profile for a shared Auth subject that has none.
+// Transactions take the write lock when they begin, so concurrent first sign-ins create one profile.
+func (s *Store) EnsureSharedUser(subject, name string) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return fmt.Errorf("store: begin shared user: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var linked bool
+	if err := tx.QueryRow(
+		`SELECT EXISTS (SELECT 1 FROM oidc_identities WHERE provider = 'shared' AND subject = ?)`, subject,
+	).Scan(&linked); err != nil {
+		return fmt.Errorf("store: find shared user: %w", err)
+	}
+	if linked {
+		return nil
+	}
+
+	id, created := rand.Text(), time.Now().UTC().Format(time.RFC3339)
+	if _, err := tx.Exec(`INSERT INTO users (id, name, created) VALUES (?, ?, ?)`, id, name, created); err != nil {
+		return fmt.Errorf("store: create shared user: %w", err)
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO oidc_identities (provider, subject, user_id, created) VALUES ('shared', ?, ?, ?)`, subject, id, created,
+	); err != nil {
+		return fmt.Errorf("store: link shared user: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: commit shared user: %w", err)
 	}
 	return nil
 }

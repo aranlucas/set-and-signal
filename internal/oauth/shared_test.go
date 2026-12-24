@@ -160,18 +160,18 @@ func configureBrowserProvider(t *testing.T, s *Server, provider *httptest.Server
 	s.client.Endpoint.TokenURL = provider.URL + "/token"
 	s.provider = (&oidc.ProviderConfig{IssuerURL: Issuer, UserInfoURL: provider.URL + "/userinfo"}).NewProvider(t.Context())
 }
-func TestBrowserSubject(t *testing.T) {
+func TestBrowserIdentity(t *testing.T) {
 	provider := browserProvider(t)
 	s := NewWithJWKS(config.Config{PublicURL: "https://example.org", SharedClientID: "web", SharedClientSecret: "fixture"}, nil, nil, provider.URL+"/jwks")
 	configureBrowserProvider(t, s, provider)
 	for _, code := range []string{"ok", "mismatch", "bad", "missing", "issuer", "RS384"} {
 		t.Run(code, func(t *testing.T) {
-			sub, err := s.browserSubject(t.Context(), code, "verifier")
+			id, err := s.browserIdentity(t.Context(), code, "verifier")
 			if code == "ok" {
-				if err != nil || sub != "subject" {
+				if err != nil || id.subject != "subject" || id.name != "Test" {
 					t.Fatal("expected verified subject")
 				}
-			} else if err == nil || sub != "" {
+			} else if err == nil || id.subject != "" {
 				t.Fatal("unexpected identity")
 			}
 		})
@@ -244,5 +244,64 @@ func TestBrowserBinding(t *testing.T) {
 				t.Fatal("unexpected session outcome")
 			}
 		})
+	}
+}
+
+func TestFirstSignInCreatesProfile(t *testing.T) {
+	provider := browserProvider(t)
+
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.DB.Close() }()
+	sess, err := auth.NewSessions(t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewWithJWKS(config.Config{PublicURL: "https://example.org", SharedClientID: "web", SharedClientSecret: "fixture"}, st, sess, provider.URL+"/jwks")
+	configureBrowserProvider(t, s, provider)
+
+	signIn := func(code string) int {
+		t.Helper()
+		start := httptest.NewRecorder()
+		s.login(start, httptest.NewRequest("GET", "/api/auth/login", nil))
+		location, err := start.Result().Location()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("GET", callback+"?state="+location.Query().Get("state")+"&code="+code, nil)
+		r.AddCookie(start.Result().Cookies()[0])
+		w := httptest.NewRecorder()
+		s.finish(w, r)
+		return w.Code
+	}
+	profiles := func() []store.User {
+		t.Helper()
+		users, err := st.Users()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return users
+	}
+
+	if code := signIn("mismatch"); code != 401 || len(profiles()) != 0 {
+		t.Fatalf("unverified identity: got %d with %d profiles", code, len(profiles()))
+	}
+	if code := signIn("ok"); code != 303 {
+		t.Fatalf("first sign-in: got %d", code)
+	}
+	created := profiles()
+	if len(created) != 1 || created[0].Name != "Test" || created[0].Admin {
+		t.Fatalf("expected one ordinary profile named after the shared account, got %+v", created)
+	}
+	if code := signIn("ok"); code != 303 || len(profiles()) != 1 {
+		t.Fatalf("second sign-in: got %d with %d profiles", code, len(profiles()))
+	}
+	if err := st.SetDisabled(created[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if code := signIn("ok"); code != 403 || len(profiles()) != 1 {
+		t.Fatalf("disabled profile: got %d with %d profiles", code, len(profiles()))
 	}
 }
