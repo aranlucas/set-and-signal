@@ -101,3 +101,38 @@ it("knows only the current profile's own exercises when its saved copy is alread
   expect(exOr("c-bob").n).toBe("Bob row");
   expect(exOr("c-alice").n).not.toBe("Alice fly");
 });
+
+const workout = (id: string) => ({
+  id,
+  d: "2026-12-22",
+  start: 1,
+  end: 2,
+  routineId: null,
+  name: id,
+  bw: null,
+  entries: [],
+  prs: [],
+  vol: 0,
+});
+
+it("leaves the previous state and untouched workouts alone when one workout is edited", () => {
+  const before = { ...useStore.getState().appState, workouts: [workout("a"), workout("b")] };
+  useStore.setState({ appState: before });
+  useStore.getState().update((draft) => {
+    draft.workouts[1].note = "Felt strong";
+  });
+
+  const { appState } = useStore.getState();
+  expect(appState.workouts[1].note).toBe("Felt strong");
+  expect(before.workouts[1]).not.toHaveProperty("note");
+  expect(appState.workouts[0]).toBe(before.workouts[0]);
+  expect(JSON.parse(saved.get("gym_state_v1") ?? "null")).toEqual(appState);
+});
+
+it("stamps a guest save without changing the state it replaced", () => {
+  const before = { ...useStore.getState().appState, _ts: 1 };
+  useStore.setState({ appState: before });
+  useStore.getState().update(() => {});
+  expect(before._ts).toBe(1);
+  expect(useStore.getState().appState._ts).toBeGreaterThan(1);
+});

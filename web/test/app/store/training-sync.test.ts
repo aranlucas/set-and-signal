@@ -542,6 +542,8 @@ async function connectedDevice(uid: string) {
   };
 }
 
+const routine = (id: string, name = id) => ({ id, name, emoji: "", ex: [] });
+
 describe("downloading history only when needed", () => {
   it("reopens from the cached copy when nothing changed", async () => {
     const device = await connectedDevice("alice");
@@ -570,6 +572,38 @@ describe("downloading history only when needed", () => {
     expect(await device.server.query(convexApi.training.snapshot, {})).toMatchObject({
       restSec: 150,
     });
+    await sync.close();
+  });
+
+  it("shows exactly what the server stored after adding, editing, reordering and deleting", async () => {
+    const device = await connectedDevice("alice");
+    const sync = await device.open();
+
+    const [push, pull, legs] = [routine("push"), routine("pull"), routine("legs")];
+    const base = { restSec: 90 };
+
+    // Each step reuses the untouched routines of the one before, as the store does.
+    const steps = [
+      { ...base, routines: [push, pull, legs] },
+      { ...base, routines: [push, { ...pull, name: "Back" }, legs] },
+      { ...base, routines: [legs, push] },
+      { restSec: 120, routines: [legs, push], targetW: 80 },
+      { restSec: 120, routines: [legs, push, routine("pull", "Pull again")] },
+      { restSec: 120, routines: [] },
+    ];
+
+    // Each save must finish before the next edit builds on it.
+    await steps.reduce<Promise<object>>(async (previous, step) => {
+      sync.enqueue(await previous, step);
+      await sync.flush();
+      const stored: unknown = await device.server.query(convexApi.training.snapshot, {});
+      expect(stored).toMatchObject(step);
+      expect(device.receive).toHaveBeenLastCalledWith(stored);
+
+      return step;
+    }, Promise.resolve(base));
+
+    expect(device.snapshots()).toBe(1);
     await sync.close();
   });
 

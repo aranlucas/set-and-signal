@@ -164,6 +164,8 @@ export function completeWorkout(): FinishSummaryPayload | null {
   }
 
   workout.vol = workoutVolume(workout);
+  // Progression reads the whole history, which is slow through a draft.
+  const history = { ...state, workouts: [...state.workouts, workout] };
   useStore.getState().update((draft) => {
     for (const entry of workout.entries) {
       const maxWeight = entry.sets.reduce(
@@ -189,8 +191,8 @@ export function completeWorkout(): FinishSummaryPayload | null {
 
       if (routineIndex >= 0) {
         draft.routines[routineIndex] = syncSourceRoutineWeights(
-          draft,
-          draft.routines[routineIndex],
+          history,
+          state.routines[routineIndex],
           workout.entries.map((entry) => entry.id),
         );
       }

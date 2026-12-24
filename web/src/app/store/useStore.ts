@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { Immer } from "immer";
 import { TrainingSync, type SyncStatus, type SyncConflict } from "./training-sync";
 import { api, ApiError, getSession } from "@/shared/lib/api.js";
 import { localTZ } from "@/shared/lib/format.js";
@@ -15,9 +16,11 @@ const USER_STORAGE_KEY = "gym_user@v1";
 
 export const DEFAULT_STATE = DEFAULT_APP_STATE;
 
-// AppState is a structured-cloneable JSON document. Use the platform clone for
-// in-memory drafts so updates do not serialize and parse the entire profile on
-// every keystroke; JSON.stringify remains at the actual persistence/API edges.
+// An edit copies only what it touches and shares the rest with the previous state,
+// so its cost does not grow with the training history, and sync can skip whatever
+// is still the same object. Freezing would walk the whole history again.
+const { produce } = new Immer({ autoFreeze: false });
+
 const cloneValue = <T>(value: T): T => structuredClone(value);
 
 /** The login saved in this browser, which another tab may have changed. */
@@ -99,12 +102,14 @@ export const useStore = create<Store>()((set, get) => {
     }, 800);
   };
 
-  const persist = (nextState: AppState, push = true) => {
+  const persist = (edited: AppState, push = true) => {
     const previous = get().appState;
+    // Without an account the save time lives in the state. An edit that changed
+    // nothing is still the previous object, so stamp a copy.
+    const nextState = MOBILE || DEMO || !get().user ? { ...edited, _ts: Date.now() } : edited;
     registerCustom(nextState.customEx);
 
     if (MOBILE || DEMO || !get().user) {
-      nextState._ts = Date.now();
       localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(nextState));
     } else {
       if (push) {
@@ -195,9 +200,12 @@ export const useStore = create<Store>()((set, get) => {
 
     // Mutate a draft of appState via producer fn, then persist + schedule sync.
     update(mutate, push = true) {
-      const nextState = cloneValue(get().appState);
-      mutate(nextState);
-      persist(nextState, push);
+      persist(
+        produce(get().appState, (draft) => {
+          mutate(draft);
+        }),
+        push,
+      );
     },
     // The active workout never syncs, so logging a set copies and saves only the
     // workout. Everything else, the history above all, is shared by reference.
