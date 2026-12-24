@@ -14,17 +14,7 @@ its data. Those names are infrastructure identifiers, not product branding.
 - A current Railway CLI with Go IaC support (verified with 5.62.1)
 - Access to the linked Railway project and its `production` environment
 
-The declaration uses the [Railway Go SDK](https://github.com/railwayapp/railway-go-sdk)
-in its own Go module. Install dependencies and check it:
-
-```bash
-cd .railway
-go mod download
-go test ./...
-go vet ./...
-cd ..
-```
-
+Check the declaration with `(cd .railway && go test ./... && go vet ./...)`.
 Always review a plan before applying it:
 
 ```bash
@@ -52,23 +42,10 @@ together.
 
 ## GitHub Actions
 
-[The Railway workflow](../.github/workflows/railway-config.yml) checks the Go
-module and runs `railwayapp/config` with `command: plan` for pull requests that
-change `.railway/`. After merge, it checks out the merge commit and runs the
-action with `command: apply`.
-Fork pull requests run the Go checks but skip authenticated plan and apply jobs.
+[The Railway workflow](../.github/workflows/railway-config.yml) plans pull requests
+that change `.railway/` and applies the plan after merge, so review the plan before
+merging. It needs the repository secret `RAILWAY_TOKEN`, a project token scoped to
+production. Fork pull requests skip the authenticated jobs.
 
-Dependabot-triggered runs check the Go declaration and report that the plan
-requires maintainer review. Auto-merge leaves Dependabot PRs that touch
-`.railway/` or the Railway workflow open. After reviewing those changes, a
-maintainer can open a same-repository PR from the reviewed commits to generate
-the plan. Review the plan before merging so the merge can trigger apply with
-the artifact for that PR's head commit.
-
-Set the repository secret `RAILWAY_TOKEN` to a Railway project token scoped to
-production. The workflow grants the permissions required by the
-[Railway Config Action](https://github.com/railwayapp/config), including OIDC
-for Railway bot comments when the Railway GitHub App is installed.
-
-Go authoring is currently in beta; see the
-[Railway IaC documentation](https://docs.railway.com/infrastructure-as-code).
+Dependabot PRs that touch `.railway/` or the workflow get no plan and stay open. After
+reviewing one, open a same-repository PR from its commits to generate the plan.

@@ -1,7 +1,7 @@
 # Contributing to Set & Signal
 
 Persisted-data and public-protocol changes need a compatible migration and a
-release note. See the [storage contracts](docs/data-model.md).
+release note.
 
 ## Checks
 
@@ -22,7 +22,8 @@ pnpm --dir web build
 Run Go checks before the web build: Vite replaces `web/dist`, which Go reads
 through `go:embed`. The web test command regenerates exercise artifacts before
 Vitest; build includes typechecking. Local unit tests need no live Convex
-deployment. The opt-in live check is described in the [Convex guide](docs/convex.md#verification).
+deployment. The opt-in `TestLiveDevelopment` in `internal/convex` writes synthetic
+records and leaves them behind, so use a dedicated test deployment.
 
 To run the CI browser journey locally, use the same locked dependencies. On a
 fresh Linux machine, include `--with-deps` in the install command to provision
@@ -36,8 +37,8 @@ pnpm exec e2e run
 ```
 
 For UI changes, check phone and desktop viewports, keyboard focus, and dark
-mode. Follow the [interface constraints](docs/design.md) and
-[translation workflow](docs/i18n.md). Describe the affected user behavior or
+mode. After changing UI copy, run `pnpm i18n:extract` and `pnpm i18n:check` from
+`web`. Describe the affected user behavior or
 storage contract and the checks actually run in the pull request.
 
 Infrastructure changes also require a reviewed `railway config plan`. Keep

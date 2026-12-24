@@ -16,46 +16,45 @@ MCP endpoint let assistant clients work with training data.
 ## Run locally
 
 Use the Go version in `go.mod`, Node.js from `.node-version`, and pnpm from the
-root `package.json`. A Convex deployment is required to start the API.
+root `package.json`. The API needs a Convex deployment and a shared sign-in client.
 
-```bash
-pnpm install --frozen-lockfile
-```
+1. `pnpm install --frozen-lockfile`
+2. From `web`, run `pnpm exec convex dev` to link a deployment. It writes
+   `CONVEX_URL` to ignored `web/.env.local`. Add
+   `PUBLIC_URL=https://set-and-signal.localhost` there.
+3. From the root, create the signing key and print its public JWKS:
+   `DATA_DIR="$PWD/data" go run ./cmd/opengym-convex-key`
+4. From `web`, use `pnpm exec convex env set` to set `AUTH_ISSUER` (exactly the
+   API's `PUBLIC_URL`) and `AUTH_JWKS` (the printed value), then run
+   `pnpm exec convex dev --once`.
+5. In the [Auth operator](https://auth.aranlucas.workers.dev/account/operator),
+   create a confidential web client: `client_secret_basic`, authorization code with
+   PKCE, scopes `openid profile email`, callback
+   `https://set-and-signal.localhost/api/auth/callback`. Put
+   `SHARED_AUTH_CLIENT_ID` and `SHARED_AUTH_CLIENT_SECRET` in `web/.env.local`.
+6. Run `pnpm dev` and open `https://set-and-signal.localhost`.
 
-Complete [Convex setup](docs/convex.md#configure-a-deployment) before starting
-the app. It creates `web/.env.local` and the local signing key:
+API data goes to `./data`. The first run of
+[Portless](https://github.com/vercel-labs/portless) may ask for `sudo` to bind port
+443 and trust a local certificate. Keep `web/.env.local` and signing keys out of Git.
 
-```bash
-pnpm dev
-```
+## Self-hosting
 
-Open `https://set-and-signal.localhost`. The development command sources
-`web/.env.local`, stores API data in `./data`, and runs both services through
-[Portless](https://github.com/vercel-labs/portless). The first run may ask for
-`sudo` to bind port 443 and trust a local certificate. Vite proxies API, OAuth,
-discovery, and MCP requests to `https://api.set-and-signal.localhost`, keeping
-cookies and callbacks on the web origin. Configure [shared sign-in](docs/shared-auth.md) before starting the API.
+`.env.example` lists the common settings; `internal/config/config.go` has the
+defaults. Keep `PUBLIC_URL` and `ORIGIN` equal to the public origin, and list admins'
+shared Auth `sub` values in `ADMIN_SUBS`. Run `pnpm exec convex deploy` from `web`
+before deploying an API or frontend change that depends on new functions. For
+MCP, register `<PUBLIC_URL>/mcp` as a resource with the `workset` scope in shared Auth.
+See the [Railway guide](.railway/README.md) for the existing infrastructure.
 
-For self-hosting, use `.env.example` for common runtime settings and
-`internal/config/config.go` for defaults. Set `CONVEX_URL` to the training
-deployment and keep `PUBLIC_URL` and `ORIGIN` consistent
-with the public origin. See the [Railway guide](.railway/README.md) for the
-existing infrastructure and data-volume precautions.
+To keep data from a profile that predates shared sign-in, back up SQLite, stop
+writes, and run [link-user.sql](docs/link-user.sql) before that person first signs
+in. It rolls back until you change its final statement in a local copy. Never infer a link from email or display name.
 
 A deployment operator controls the API, Convex project, and persistent volume.
 The optional ZeroRouter feature sends selected prompts to that provider; review
 [SECURITY.md](SECURITY.md) before exposing an instance to other users.
 
-## Contributing and reference
-
-- [Contributor checks](CONTRIBUTING.md)
-- [Architecture boundaries](docs/architecture.md)
-- [Storage and compatibility contracts](docs/data-model.md)
-- [Convex setup and recovery](docs/convex.md)
-- [Interface constraints](docs/design.md)
-- [Translation authoring](docs/i18n.md)
-- [Equipment and time planning](docs/session-planning.md)
-- [Product roadmap](ROADMAP.md)
-
-Licensed under [GNU AGPL v3 or later](LICENSE). Preserve the third-party
-attributions and exercise-media restrictions in [NOTICE.md](NOTICE.md).
+Contributor checks are in [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under
+[GNU AGPL v3 or later](LICENSE). Preserve the third-party attributions and
+exercise-media restrictions in [NOTICE.md](NOTICE.md).
