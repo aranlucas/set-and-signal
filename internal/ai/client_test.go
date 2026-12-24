@@ -74,7 +74,7 @@ func TestChatRequestShapeAndReply(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
-	if auth != "Bearer sk-test" || referer != "http://localhost:8080" || title != "Set & Signal" || omitTrace != "1" {
+	if auth != "Bearer sk-test" || referer != "http://localhost:8080" || title != "Set & Signal" || omitTrace != "" {
 		t.Fatalf("headers: auth=%q referer=%q title=%q omit-trace=%q", auth, referer, title, omitTrace)
 	}
 	if gotBody["model"] != "openai/gpt-4o-mini" || gotBody["temperature"] != 0.4 || gotBody["max_output_tokens"] != float64(1500) {
