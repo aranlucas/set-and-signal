@@ -19,7 +19,16 @@ export interface ExerciseMetadata {
   sm?: readonly string[];
 }
 
-const rows = [
+type ExerciseRow = readonly [
+  id: string,
+  n: string,
+  bp: string,
+  eq: string,
+  tg: string,
+  sm: readonly string[],
+];
+
+const rows: readonly ExerciseRow[] = [
   ["0001", "3/4 sit-up", "waist", "body weight", "abs", ["hip flexors", "lower back"]],
   ["0002", "45° side bend", "waist", "body weight", "abs", ["obliques"]],
   ["0003", "air bike", "waist", "body weight", "abs", ["hip flexors"]],
@@ -6552,7 +6561,7 @@ const rows = [
   ],
   ["1428", "wrist circles", "lower arms", "body weight", "forearms", ["hands", "wrists"]],
   ["0859", "wrist rollerer", "lower arms", "weighted", "forearms", ["biceps", "triceps"]],
-] as const;
+];
 
 const metadataIndex: Record<string, ExerciseMetadata> = Object.fromEntries(
   rows.map(([id, n, bp, eq, tg, sm]) => [id, { id, n, bp, eq, tg, sm }]),
