@@ -6,7 +6,6 @@ import { EXIDX } from "@/domain/exercises/exercises";
 describe("curated plans", () => {
   it("builds the linear 5x5 A/B plan with valid exercises and linear progression", () => {
     const plan = requireFixture(CURATED.find((candidate) => candidate.key === "linear-5x5"));
-    expect(plan).toBeDefined();
     expect(plan.name).toBe("StrongLifts");
 
     const routines = curatedRoutines(plan);

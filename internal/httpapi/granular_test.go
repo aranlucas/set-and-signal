@@ -342,11 +342,13 @@ func TestBodyweightUpsertSortsByDate(t *testing.T) {
 func TestBodyweightDefaultsToTodayAndValidates(t *testing.T) {
 	e := newTestEnv(t)
 
-	today := time.Now().UTC().Format("2006-01-02")
+	// The UTC day can change while the request runs.
+	before := time.Now().UTC().Format("2006-01-02")
 	resp, body := e.post("/api/bodyweight", `{"w":75}`, "cookie")
+	after := time.Now().UTC().Format("2006-01-02")
 	wantOK(t, resp, body)
-	if body["date"] != today {
-		t.Fatalf("default date = %v, want %s", body["date"], today)
+	if body["date"] != before && body["date"] != after {
+		t.Fatalf("default date = %v, want %s or %s", body["date"], before, after)
 	}
 
 	for _, tc := range []struct{ name, body, wantErr string }{

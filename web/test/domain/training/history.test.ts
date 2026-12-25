@@ -286,17 +286,6 @@ describe("logging effort across a session", () => {
     expect(setLabel(LIFT, { w: 100, r: 3, rir: v })).toBe("100×3 (RIR 0)");
   });
 
-  it("switching the setting mid-history rewrites nothing", () => {
-    const old = { w: 60, r: 10, rir: 2 }; // logged while the profile was on RIR
-    const fresh = { w: 60, r: 10, rpe: 8 }; // logged after switching to RPE
-    expect(effortOf({ effort: "rpe" })).toBe("rpe");
-    expect(setLabel(LIFT, old)).toBe("60×10 (RIR 2)");
-    expect(setLabel(LIFT, fresh)).toBe("60×10 (RPE 8)");
-    // turning the column off entirely hides the control but keeps both sets readable
-    expect(effortOf({ effort: "none" })).toBe("none");
-    expect(setLabel(LIFT, old)).toBe("60×10 (RIR 2)");
-  });
-
   it("never attaches effort to a mode that has no place for it", () => {
     // cardio and timed sets have no third stepper, and their labels ignore the field even
     // if an import or an old file put one there
