@@ -135,7 +135,7 @@ func NormalizeDaySession(session MCPDaySession) (MCPDaySession, error) {
 			}
 		}
 	}
-	if err := validation.Validator.Struct(session); err != nil {
+	if err := validation.Struct(session); err != nil {
 		return MCPDaySession{}, err
 	}
 	return session, nil
@@ -143,7 +143,7 @@ func NormalizeDaySession(session MCPDaySession) (MCPDaySession, error) {
 
 // ValidateSchedule enforces the current stored schedule shape through shared validation tags.
 func ValidateSchedule(week WeekSchedule, dayPlan DayPlanMap) error {
-	return validation.Validator.Struct(struct {
+	return validation.Struct(struct {
 		Week    WeekSchedule `validate:"dive,keys,oneof=0 1 2 3 4 5 6,endkeys,required,dive"`
 		DayPlan DayPlanMap   `validate:"dive,keys,datetime=2006-01-02,endkeys"`
 	}{week, dayPlan})
