@@ -38,14 +38,14 @@ launch() {
   [ -n "$RUN" ] && [ -n "$EVIDENCE" ] && grep -qs '"name": "set-and-signal",' "$REPO/package.json" || { echo "STOP: not in the repository root, or no temporary folder"; return 1; }
   mkdir -p "$EVIDENCE" && EVIDENCE=$(cd "$EVIDENCE" && pwd -P) || return 1
   case "$EVIDENCE/" in "$RUN/"*|"$REPO/"*) echo "STOP: keep evidence outside the run and checkout"; return 1;; esac
-  : > "$RUN/.verify-run" && mkdir -p "$RUN/home" "$RUN/data" "$RUN/convex" "$COPY" || return 1
+  echo pending > "$RUN/ports" && printf '%s\n' "$RUN" "$REPO" "$EVIDENCE" > "$RUN/.verify-run" && mkdir -p "$RUN/home" "$RUN/data" "$RUN/convex" "$COPY" || return 1
   SUMS=$(sum_sources "$REPO"); [ -n "$SUMS" ] || return 1; list_sources | tar -C "$REPO" -cf "$RUN/copy.tar" -T - && tar -xf "$RUN/copy.tar" -C "$COPY" || return 1
   (build_copy) > "$EVIDENCE/build.log" 2>&1 || return 1
   BUILD_SUMS=$(sum_build) && [ -n "$BUILD_SUMS" ] || return 1
   secret=$(openssl rand -hex 32) && CONVEX_KEY=$(clean_env "$RUN/convex/convex-local-backend" keygen admin-key --instance-name verify --instance-secret "$secret") || return 1
   CONVEX=http://127.0.0.1:$(unused_port) PROXY_PORT=$(unused_port); URL=http://$NAME.localhost:$PROXY_PORT
   site_port=$(unused_port) && [ -n "$site_port" ] && [ -n "$PROXY_PORT" ] && [ -n "${CONVEX##*:}" ] || return 1
-  printf '%s,%s,%s' "$site_port" "${CONVEX##*:}" "$PROXY_PORT" > "$RUN/ports"
+  printf '%s,%s,%s' "$site_port" "${CONVEX##*:}" "$PROXY_PORT" > "$RUN/ports" || return 1
   serve_convex "$site_port" "$secret" > "$EVIDENCE/convex.log" 2>&1 & pid=$!
   answers "$CONVEX/instance_name" $pid && ps -ww -o command= -p "$(lsof -nP -t -iTCP:"${CONVEX##*:}" -sTCP:LISTEN)" | grep -qF "$RUN/convex/" || return 1
   { convex_cli env set AUTH_ISSUER "$URL" && convex_cli env set AUTH_JWKS "$(clean_env DATA_DIR="$RUN/data" "$RUN/convex-key")" && convex_cli dev --once; } > "$EVIDENCE/convex-push.log" 2>&1 || return 1

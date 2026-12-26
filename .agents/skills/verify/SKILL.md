@@ -76,26 +76,51 @@ In a new shell, paste the `RUN=… REPO=… EVIDENCE=…` line that Launch print
 
 ```sh
 list_ours() {
-  { cd /; ps -axww -o pid=,ppid=,command=; echo "== folders"; lsof -a -u "$(id -u)" -d cwd -Fpn 2> /dev/null; } | (cd / && RUN=${RUN:?} ME=$$ awk '
+  local processes folders uid
+  uid=$(id -u) && processes=$(ps -axww -o pid=,ppid=,command=) && folders=$(lsof -a -u "$uid" -d cwd -Fpn 2> /dev/null) || return 1
+  printf '%s\n' "$processes" "== folders" "$folders" | (cd / && RUN=${RUN:?} ME=$$ LC_ALL=C awk '
     /^== folders$/ { folders = 1; next }
     !folders { pid = $1; parent[pid] = $2; sub(/^ *[0-9]+ +[0-9]+ /, ""); command[pid] = $0; if (index($0, ENVIRON["RUN"] "/")) hit[pid] = 1; next }
     /^p/ { pid = substr($0, 2); folder[pid] = 1 }
     /^n/ && index(substr($0, 2) "/", ENVIRON["RUN"] "/") == 1 { hit[pid] = 1 }
-    END { me = ENVIRON["ME"]; if ((me in command) + (me in folder) < 2) exit 1; for (pid in hit) mine[pid] = command[pid] != command[me] || parent[pid] == 1 || ((me in hit) == 0 && command[parent[pid]] == command[me]); for (p = me; p > 1; p = parent[p]) mine[p] = 0; for (pid in mine) if (mine[pid]) print pid }')
+    END { me = ENVIRON["ME"]; if ((me in command) + (me in folder) < 2) exit 1; for (pid in hit) mine[pid] = command[pid] != command[me] || parent[pid] == 1 || ((me in hit) == 0 && command[parent[pid]] == command[me]); for (p = me; p > 1; p = parent[p]) mine[p] = 0; for (pid in mine) if (mine[pid] && pid in command && pid > 1) print pid }')
+}
+owned_run() {
+  [ -n "$RUN" ] && [ -n "$REPO" ] && [ -d "$EVIDENCE" ] && [ "$RUN" = "$(cd "$RUN" && pwd -P)" ] &&
+    [ -f "$RUN/.verify-run" ] && [ ! -L "$RUN/.verify-run" ] && printf '%s\n' "$RUN" "$REPO" "$EVIDENCE" | cmp -s - "$RUN/.verify-run"
+}
+ports_free() {
+  local ports listeners
+  ports=$(cat "$RUN/ports") || return 1
+  [ "$ports" = pending ] && return 0
+  listeners=$(lsof -nP -iTCP -sTCP:LISTEN -Fn) || return 1
+  printf '%s\n' "$listeners" | awk -v ports="$ports" '
+    BEGIN { if (ports !~ /^[0-9]+(,[0-9]+)*$/) exit 1; n=split(ports, p, ","); for (i=1; i<=n; i++) wanted[p[i]]=1 }
+    /^n.*:[0-9]+$/ { seen=1; sub(/^.*:/,""); if ($0 in wanted) busy=1 }
+    END { if (!seen || busy) exit 1 }'
 }
 clean_up() {
-  [ -n "$RUN" ] && [ -f "$RUN/.verify-run" ] || { echo "STOP: RUN is not the folder of a run"; return 1; }
-  list_ours > /dev/null || { echo "STOP: ps or lsof does not work here; nothing was stopped or removed"; return 1; }
-  list_ours | xargs kill 2> /dev/null; for i in $(seq 20); do [ -z "$(list_ours)" ] && break; sleep 0.5; done
-  list_ours | xargs kill -9 2> /dev/null; sleep 0.5; local left; left=$(list_ours) && [ -z "$left" ] && echo "all processes stopped" || { echo "STILL RUNNING:" $left; return 1; }
-  if [ -s "$RUN/ports" ] && lsof -nP -iTCP:"$(cat "$RUN/ports")" -sTCP:LISTEN; then echo "STOP: a port is still busy"; return 1; fi
-  [ -d "$EVIDENCE" ] && rm -rf "${RUN:?}" && CHECKED= && echo "run folder removed" || { echo "STILL THERE: $RUN"; return 1; }
+  local left signal i
+  owned_run || { echo "STOP: run marker or evidence does not match"; return 1; }
+  CHECKED=
+  for signal in TERM KILL; do
+    left=$(list_ours) || { echo "STOP: cannot enumerate processes"; return 1; }
+    [ -n "$left" ] || break
+    printf '%s\n' "$left" | xargs kill -"$signal" 2> /dev/null
+    for i in $(seq 20); do
+      left=$(list_ours) || { echo "STOP: cannot enumerate processes"; return 1; }
+      [ -n "$left" ] && sleep 0.5 || break
+    done
+  done
+  [ -z "$left" ] && ports_free || { echo "STOP: processes or ports still busy, or listener check failed"; return 1; }
+  echo "all processes stopped"
+  owned_run && rm -rf "${RUN:?}" && echo "run folder removed" || return 1
   ls "$EVIDENCE"; echo "evidence: $EVIDENCE"; git -C "${REPO:?}" --no-pager status --short
 }
 clean_up
 ```
 
-`list_ours` finds processes by the run folder's unique name, in their command or as their working folder, so this also works after a crash or Ctrl-C. It fails when `ps` or `lsof` does not show this shell itself, as in a sandbox that blocks them. Keep `$EVIDENCE`. The checkout must show only your own changes.
+`list_ours` finds processes by the run folder's unique name, in their command or as their working folder, so this also works after a crash or Ctrl-C. Cleanup needs both process listings to succeed and include this shell. When ports were recorded, it also needs a successful, nonempty listener listing with none of those ports in use. If a check fails, keep the run and retry. Keep `$EVIDENCE`. The checkout must show only your own changes.
 
 ## Report
 
