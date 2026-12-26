@@ -317,3 +317,57 @@ func TestPutWorkoutCorrectsDateWithoutLosingHistory(t *testing.T) {
 		t.Fatalf("saved workouts = %v", got)
 	}
 }
+
+// Older clients appended late sessions. A read must show chronological history
+// without rewriting storage, and the next save must keep same-day order.
+func TestPreviouslySavedOutOfOrderHistory(t *testing.T) {
+	st, repo := openTrainingRepositoryTest(t)
+	if err := st.WriteState("u1", jsontext.Value(`{"workouts":[
+   {"id":"latest","d":"2026-08-28","name":"Latest","entries":[],"prs":[]},
+   {"id":"am","d":"2026-08-20","entries":[],"prs":[]},
+   {"id":"pm","d":"2026-08-20","entries":[],"prs":[]}
+ ],"future":{"id":9007199254740993}}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw := func() jsontext.Value {
+		t.Helper()
+		state, err := st.ReadState("u1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	check := func(workouts []MCPWorkout, want []string) {
+		t.Helper()
+		var ids []string
+		for _, w := range workouts {
+			ids = append(ids, w.ID)
+		}
+		if !slices.Equal(ids, want) {
+			t.Errorf("history = %v, want %v", ids, want)
+		}
+	}
+	before := raw()
+	data, err := repo.Load("u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(data.Workouts, []string{"am", "pm", "latest"})
+	if string(raw()) != string(before) {
+		t.Fatal("read rewrote stored state")
+	}
+	if _, err := repo.PutWorkout("u1", MCPWorkout{ID: "middle", D: "2026-08-24", Entries: []MCPWorkoutEntry{}, PRs: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	var saved struct {
+		Workouts []MCPWorkout   `json:"workouts"`
+		Future   jsontext.Value `json:"future"`
+	}
+	if err := json.Unmarshal(raw(), &saved); err != nil {
+		t.Fatal(err)
+	}
+	check(saved.Workouts, []string{"am", "pm", "middle", "latest"})
+	if string(saved.Future) != `{"id":9007199254740993}` {
+		t.Fatalf("unknown field = %s", saved.Future)
+	}
+}

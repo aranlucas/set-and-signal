@@ -190,6 +190,11 @@ func decodeTrainingData(raw jsontext.Value) (TrainingData, error) {
 		return TrainingData{}, err
 	}
 	normalizeTrainingData(&data)
+	// Earlier clients appended backdated sessions. Normalize the typed view
+	// before reading or inserting, keeping the recorded order within each day.
+	slices.SortStableFunc(data.Workouts, func(a, b MCPWorkout) int {
+		return cmp.Compare(a.D, b.D)
+	})
 	return data, nil
 }
 
