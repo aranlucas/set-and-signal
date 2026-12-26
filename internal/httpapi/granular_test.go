@@ -236,10 +236,10 @@ func TestWeekValidation(t *testing.T) {
 	cases := []struct{ name, body, wantErr string }{
 		{"missing week", `{}`, "week"},
 		{"array week", `{"week":[]}`, "bad json"},
-		{"key 7", `{"week":{"7":[]}}`, "oneof"},
-		{"key 01", `{"week":{"01":[]}}`, "oneof"},
-		{"key -1", `{"week":{"-1":[]}}`, "oneof"},
-		{"non-numeric key", `{"week":{"mon":[]}}`, "oneof"},
+		{"key 7", `{"week":{"7":[]}}`, "must be one of"},
+		{"key 01", `{"week":{"01":[]}}`, "must be one of"},
+		{"key -1", `{"week":{"-1":[]}}`, "must be one of"},
+		{"non-numeric key", `{"week":{"mon":[]}}`, "must be one of"},
 		{"numeric value", `{"week":{"1":42}}`, "bad json"},
 		{"overlong value", `{"week":{"1":[{"routineId":"` + strings.Repeat("x", 41) + `"}]}}`, "routineId"},
 	}

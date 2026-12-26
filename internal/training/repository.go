@@ -93,7 +93,7 @@ func (r *TrainingDataRepository) Mutate(uid string, expectedRevision *int64, fn 
 // PutBodyweight upserts one dated measurement through the typed repository.
 // The MCP handler never needs to inspect or rebuild the persisted JSON blob.
 func (r *TrainingDataRepository) PutBodyweight(uid, date string, weight float64) (TrainingData, error) {
-	if err := validation.Validator.Struct(MCPBodyweightEntry{D: date, W: weight}); err != nil {
+	if err := validation.Struct(MCPBodyweightEntry{D: date, W: weight}); err != nil {
 		return TrainingData{}, err
 	}
 
@@ -131,7 +131,7 @@ func (r *TrainingDataRepository) PutWorkout(uid string, workout MCPWorkout) (MCP
 	if workout.Name == "" {
 		workout.Name = "Workout"
 	}
-	if err := validation.Validator.Struct(workout); err != nil {
+	if err := validation.Struct(workout); err != nil {
 		return MCPWorkout{}, err
 	}
 	if err := completeWorkoutRecords(&workout); err != nil {
@@ -149,12 +149,17 @@ func (r *TrainingDataRepository) PutWorkout(uid string, workout MCPWorkout) (MCP
 	err = r.Mutate(uid, nil, func(data *TrainingData) error {
 		for i := range data.Workouts {
 			if data.Workouts[i].ID == workout.ID {
-				data.Workouts[i] = workout
-				persistRoutineWorkingWeights(data, workout)
-				return nil
+				if data.Workouts[i].D == workout.D {
+					// Preserve the relative order of sessions on the same day.
+					data.Workouts[i] = workout
+					persistRoutineWorkingWeights(data, workout)
+					return nil
+				}
+				data.Workouts = slices.Delete(data.Workouts, i, i+1)
+				break
 			}
 		}
-		data.Workouts = append(data.Workouts, workout)
+		data.Workouts = insertByDate(data.Workouts, workout)
 		persistRoutineWorkingWeights(data, workout)
 		return nil
 	})
@@ -162,6 +167,16 @@ func (r *TrainingDataRepository) PutWorkout(uid string, workout MCPWorkout) (MCP
 		return MCPWorkout{}, err
 	}
 	return workout, nil
+}
+
+// insertByDate adds a new workout at its date. Readers take the last workout as
+// the most recent, so one logged later for an earlier day must not go to the end.
+func insertByDate(workouts []MCPWorkout, workout MCPWorkout) []MCPWorkout {
+	at := len(workouts)
+	for at > 0 && workouts[at-1].D > workout.D {
+		at--
+	}
+	return slices.Insert(workouts, at, workout)
 }
 
 func decodeTrainingData(raw jsontext.Value) (TrainingData, error) {

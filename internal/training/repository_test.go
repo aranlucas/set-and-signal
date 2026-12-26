@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 
@@ -193,6 +194,26 @@ func TestTrainingDataRepositoryPutWorkoutUpsertsTypedWorkout(t *testing.T) {
 	}
 }
 
+func TestPutWorkoutKeepsWorkoutsInDateOrder(t *testing.T) {
+	_, repo := openTrainingRepositoryTest(t)
+	for _, id := range []string{"2026-08-24", "2026-08-28", "2026-08-20", "2026-08-24-evening"} {
+		if _, err := repo.PutWorkout("u1", MCPWorkout{ID: id, D: id[:10], Entries: []MCPWorkoutEntry{}, PRs: []string{}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := repo.Load("u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, workout := range data.Workouts {
+		ids = append(ids, workout.ID)
+	}
+	if want := []string{"2026-08-20", "2026-08-24", "2026-08-24-evening", "2026-08-28"}; !slices.Equal(ids, want) {
+		t.Fatalf("order = %v, want %v", ids, want)
+	}
+}
+
 // The web state schema requires a weight on reps and timed sets and a set
 // count on targets; one stored record without them hides the whole profile.
 func TestPutWorkoutStoresSetsTheWebCanLoad(t *testing.T) {
@@ -267,5 +288,32 @@ func TestTrainingMutationPreservesCustomExerciseSnapshot(t *testing.T) {
 	snapshot := data.Workouts[0].Entries[0].MuscleSnapshot
 	if snapshot == nil || snapshot.N != "Cable Press" || snapshot.BP != "chest" || snapshot.MuscleWeights["triceps"] != 0.5 {
 		t.Fatalf("custom exercise snapshot changed: %#v", snapshot)
+	}
+}
+
+// Correcting the date moves only that workout. A retry must not reorder same-day sessions.
+func TestPutWorkoutCorrectsDateWithoutLosingHistory(t *testing.T) {
+	_, repo := openTrainingRepositoryTest(t)
+	save := func(id, date, name string) {
+		t.Helper()
+		if _, err := repo.PutWorkout("u1", MCPWorkout{ID: id, D: date, Name: name, Entries: []MCPWorkoutEntry{}, PRs: []string{}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("a", "2026-08-24", "Morning")
+	save("b", "2026-08-24", "Evening")
+	save("c", "2026-08-28", "Wrong date")
+	save("c", "2026-08-20", "Earlier")
+	save("a", "2026-08-24", "Updated")
+	data, err := repo.Load("u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range data.Workouts {
+		got = append(got, w.ID+" "+w.D+" "+w.Name)
+	}
+	if !slices.Equal(got, []string{"c 2026-08-20 Earlier", "a 2026-08-24 Updated", "b 2026-08-24 Evening"}) {
+		t.Fatalf("saved workouts = %v", got)
 	}
 }
