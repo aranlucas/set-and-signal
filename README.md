@@ -1,11 +1,11 @@
-<p align="center">
-  <img src="web/public/icon-512.png" alt="Set & Signal icon" width="112" />
-</p>
-
-# Set & Signal 🏋️ · Make the next set obvious
+# Set & Signal
 
 [![CI](https://github.com/aranlucas/set-and-signal/actions/workflows/ci.yml/badge.svg)](https://github.com/aranlucas/set-and-signal/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/aranlucas/set-and-signal)](LICENSE)
+
+[Plan or log a workout](https://gym.lucasarango.space/)
+
+![A barbell with orange plates below a rising line of light.](web/public/cover.jpg)
 
 Set & Signal is a self-hostable workout planner and training log, built as a
 React/Vite app embedded in a Go server. Hosted accounts use Convex for training
@@ -27,7 +27,7 @@ root `package.json`. The API needs a Convex deployment and a shared sign-in clie
 4. From `web`, use `pnpm exec convex env set` to set `AUTH_ISSUER` (exactly the
    API's `PUBLIC_URL`) and `AUTH_JWKS` (the printed value), then run
    `pnpm exec convex dev --once`.
-5. In the [Auth operator](https://auth.aranlucas.workers.dev/account/operator),
+5. In the [Auth operator](https://auth.lucasarango.space/account/operator),
    create a confidential web client: `client_secret_basic`, authorization code with
    PKCE, scopes `openid profile email`, callback
    `https://set-and-signal.localhost/api/auth/callback`. Save
