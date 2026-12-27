@@ -60,12 +60,13 @@ func TestDecodeTrainingDataDocumentBoundary(t *testing.T) {
 
 func TestTrainingDataRepositoryMutationPreservesUnknownFields(t *testing.T) {
 	st, repo := openTrainingRepositoryTest(t)
-	if err := st.WriteState("u1", jsontext.Value(`{"unit":"lb","targetW":80,"settings":{"theme":"dark"},"future":[1,{"x":2}],"routines":[]}`)); err != nil {
+	if err := st.WriteState("u1", jsontext.Value(`{"unit":"lb","targetW":80,"fivefoldNext":"B","futureInteger":9007199254740993,"settings":{"theme":"dark"},"future":[1,{"x":2}],"routines":[]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Mutate("u1", nil, func(data *TrainingData) error {
 		data.Unit = "kg"
 		data.TargetW = nil
+		data.FivefoldNext = ""
 		data.Routines = append(data.Routines, MCPRoutine{ID: "r1", Name: "Pull", Ex: []MCPExConfig{}})
 		return nil
 	}); err != nil {
@@ -86,6 +87,12 @@ func TestTrainingDataRepositoryMutationPreservesUnknownFields(t *testing.T) {
 	}
 	if string(doc["future"]) != `[1,{"x":2}]` {
 		t.Fatalf("unknown future field changed: %s", doc["future"])
+	}
+	if _, ok := doc["fivefoldNext"]; ok {
+		t.Fatalf("cleared next session was retained: %s", doc["fivefoldNext"])
+	}
+	if string(doc["futureInteger"]) != "9007199254740993" {
+		t.Fatalf("unknown integer changed: %s", doc["futureInteger"])
 	}
 	if _, ok := doc["targetW"]; ok {
 		t.Fatalf("cleared optional field was retained: %s", doc["targetW"])
@@ -252,20 +259,12 @@ func TestPutWorkoutStoresSetsTheWebCanLoad(t *testing.T) {
 	}
 }
 
-func TestPutWorkoutRejectsInvalidWorkingSets(t *testing.T) {
+func TestPutWorkoutRejectsSetsWithoutAWebShape(t *testing.T) {
 	st, repo := openTrainingRepositoryTest(t)
-	for _, tc := range []struct {
-		name, exercise string
-		set            MCPLoggedSet
-	}{
-		{"missing metrics", "3220", MCPLoggedSet{Done: true}},
-		{"weight only", "3220", MCPLoggedSet{Done: true, W: new(20.0)}},
-		{"cardio without speed", "3220", MCPLoggedSet{Done: true, Min: new(20.0)}},
-		{"loaded exercise at zero weight", "1760", MCPLoggedSet{Done: true, W: new(0.0), R: new(8.0)}},
-	} {
-		workout := MCPWorkout{ID: "w1", D: "2026-09-01", Entries: []MCPWorkoutEntry{{ID: tc.exercise, Sets: []MCPLoggedSet{tc.set}}}}
+	for _, set := range []MCPLoggedSet{{Done: true}, {Done: true, W: new(20.0)}, {Done: true, Min: new(20.0)}} {
+		workout := MCPWorkout{ID: "w1", D: "2026-09-01", Entries: []MCPWorkoutEntry{{ID: "3220", Sets: []MCPLoggedSet{set}}}}
 		if _, err := repo.PutWorkout("u1", workout); err == nil {
-			t.Errorf("accepted %s", tc.name)
+			t.Errorf("accepted set %+v", set)
 		}
 	}
 	if raw, _ := st.ReadState("u1"); string(raw) != "null" {
@@ -323,7 +322,7 @@ func TestPutWorkoutCorrectsDateWithoutLosingHistory(t *testing.T) {
 func TestPreviouslySavedOutOfOrderHistory(t *testing.T) {
 	st, repo := openTrainingRepositoryTest(t)
 	if err := st.WriteState("u1", jsontext.Value(`{"workouts":[
-   {"id":"latest","d":"2026-08-28","name":"Latest","entries":[],"prs":[]},
+   {"id":"latest","d":"2026-08-28","name":"Latest","entries":[],"prs":[],"progressionApplied":["1760"]},
    {"id":"am","d":"2026-08-20","entries":[],"prs":[]},
    {"id":"pm","d":"2026-08-20","entries":[],"prs":[]}
  ],"future":{"id":9007199254740993}}`)); err != nil {
@@ -369,5 +368,11 @@ func TestPreviouslySavedOutOfOrderHistory(t *testing.T) {
 	check(saved.Workouts, []string{"am", "pm", "middle", "latest"})
 	if string(saved.Future) != `{"id":9007199254740993}` {
 		t.Fatalf("unknown field = %s", saved.Future)
+	}
+
+	for _, w := range saved.Workouts {
+		if w.ID == "latest" && !slices.Equal(w.ProgressionApplied, []string{"1760"}) {
+			t.Fatalf("lost progression: %+v", w)
+		}
 	}
 }

@@ -1,3 +1,4 @@
+import type { AppState, ActiveWorkout, SheetClose } from "@/shared/lib/types";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
@@ -20,7 +21,6 @@ import { SpaceBetween } from "@/shared/components/SpaceBetween";
 import { Button } from "@/shared/ui/button";
 import { Progress } from "@/shared/ui/progress";
 import { nextPrescription, applyPrescription } from "@/domain/training/progression";
-import type { ActiveWorkout, SheetClose } from "@/shared/lib/types";
 import { cn } from "@/shared/lib/utils";
 import ConfirmDialog from "@/shared/components/ConfirmDialog";
 import type { ConfirmDialogOptions } from "@/shared/components/ConfirmDialog";
@@ -417,6 +417,7 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
   const nav = useNavigate();
   const appState = useStore((state) => state.appState);
   const update = useStore((state) => state.update);
+  const userId = useStore((state) => state.user?.id);
   const updateActive = useStore((state) => state.updateActive);
   const startRest = useWorkoutTimer((state) => state.startRest);
   const stopRest = useWorkoutTimer((state) => state.stopRest);
@@ -466,7 +467,70 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
       t,
     });
 
-  useWorkoutPresence();
+  // Live-presence heartbeat so the admin dashboard can show who's training now. Signed-in only —
+  // guests have no server session. Reads fresh state each tick so progress stays current.
+  useEffect((): (() => void) | undefined => {
+    if (!userId) {
+      return undefined;
+    }
+
+    let stopped = false;
+
+    const ping = (active: boolean) => {
+      const A2 = useStore.getState().appState.active;
+
+      if (!A2) {
+        return;
+      }
+
+      const u = supersetUnits(A2.entries);
+      const c = Math.min(A2.cur, Math.max(0, A2.entries.length - 1));
+      const ui = u.findIndex((x) => x.includes(c));
+      const tot = A2.entries.reduce((n, e) => n + e.sets.filter((s) => !isWarmup(s)).length, 0);
+      api("/api/activity", {
+        method: "POST",
+        body: JSON.stringify({
+          active,
+          name: A2.name,
+          exIdx: ui + 1,
+          exTotal: u.length,
+          setsDone: setsDoneActive(A2),
+          setsTotal: tot,
+          startedAt: A2.start,
+        }),
+      }).catch(() => {});
+    };
+
+    ping(true);
+
+    const iv = setInterval(() => {
+      if (!stopped) {
+        ping(true);
+      }
+    }, 20000);
+
+    return () => {
+      stopped = true;
+      clearInterval(iv);
+
+      // best-effort "left" signal: sendBeacon survives a tab close, fetch covers in-app nav
+      try {
+        navigator.sendBeacon?.(
+          "/api/activity",
+          new Blob([JSON.stringify({ active: false })], {
+            type: "application/json",
+          }),
+        );
+      } catch {
+        /* */
+      }
+
+      api("/api/activity", {
+        method: "POST",
+        body: JSON.stringify({ active: false }),
+      }).catch(() => {});
+    };
+  }, [userId]);
 
   const requestDiscard = () =>
     setConfirmation({
@@ -536,106 +600,15 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
               setWorkoutSheet={setWorkoutSheet}
             />
 
-            <SpaceBetween size="s" className="pt-3 pb-10">
-              <SpaceBetween
-                direction="horizontal"
-                size="s"
-                alignItems="center"
-                className="flex-nowrap"
-              >
-                <Button
-                  className="w-0 flex-1 shrink"
-                  disabled={unitIdx <= 0}
-                  onClick={() =>
-                    updateActive((active) => {
-                      active.cur = units[unitIdx - 1][0];
-                    })
-                  }
-                >
-                  <Icon name="chevronLeft" />
-                  {t("common.previous", "Prev")}
-                </Button>
-                <Button
-                  className="w-0 flex-1 shrink"
-                  disabled={unitIdx < 0 || unitIdx >= units.length - 1}
-                  onClick={() =>
-                    updateActive((active) => {
-                      active.cur = units[unitIdx + 1][0];
-                    })
-                  }
-                >
-                  {t("common.next", "Next")}
-                  <Icon name="chevronRight" />
-                </Button>
-              </SpaceBetween>
-              <Button
-                className="w-full"
-                onClick={() =>
-                  setWorkoutSheet({
-                    type: "picker",
-                    onPick: (exercise) =>
-                      setWorkoutSheet({
-                        type: "config",
-                        exercise,
-                        existing: null,
-                        onSave: (config) =>
-                          update((s) => {
-                            const act = s.active;
-
-                            if (!act) {
-                              return;
-                            }
-
-                            const full = { ...config, id: exercise.id };
-
-                            const plan = nextPrescription(
-                              s,
-                              full,
-                              s.routines.find((r) => r.id === act.routineId) ?? null,
-                            );
-
-                            act.entries.push({
-                              id: exercise.id,
-                              target: { ...config },
-                              plan,
-                              sets: applyPrescription(buildSets(s, full), plan),
-                            });
-                            act.cur = act.entries.length - 1;
-                          }),
-                        onDelete: null,
-                        routine:
-                          appState.routines.find((routine) => routine.id === A.routineId) ?? null,
-                      }),
-                  })
-                }
-              >
-                <Icon name="plus" />
-                {t("exercise.addExercise", "Add exercise")}
-              </Button>
-              {(() => {
-                const exDone = A.entries.filter(
-                  (e) => e.sets.length && e.sets.every((s) => s.done),
-                ).length;
-
-                const allDone = A.entries.length > 0 && exDone === A.entries.length;
-
-                return (
-                  <Button
-                    variant={allDone ? "default" : "quiet"}
-                    className="w-full"
-                    onClick={requestFinish}
-                  >
-                    {allDone
-                      ? t("workout.completion.finishWorkout", "Finish workout")
-                      : t(
-                          "workout.finishWorkoutEarlyProgress",
-                          "Finish workout early · {{progress}} exercises",
-                          { progress: exDone + "/" + A.entries.length },
-                        )}
-                  </Button>
-                );
-              })()}
-            </SpaceBetween>
+            <WorkoutActions
+              unitIdx={unitIdx}
+              update={update}
+              units={units}
+              setWorkoutSheet={setWorkoutSheet}
+              appState={appState}
+              A={A}
+              requestFinish={requestFinish}
+            />
           </div>
         </div>
       </div>
@@ -660,70 +633,120 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
   );
 }
 
-function useWorkoutPresence() {
-  const userId = useStore((state) => state.user?.id);
-  // Live-presence heartbeat so the admin dashboard can show who's training now. Signed-in only —
-  // guests have no server session. Reads fresh state each tick so progress stays current.
-  useEffect((): (() => void) | undefined => {
-    if (!userId) {
-      return undefined;
-    }
+interface WorkoutActionsProps {
+  unitIdx: number;
+  update: (mutate: (draft: AppState) => void, push?: boolean) => void;
+  units: Array<Array<number>>;
+  setWorkoutSheet: (value: WorkoutSheetState | null) => void;
+  appState: AppState;
+  A: ActiveWorkout;
+  requestFinish: () => void;
+}
 
-    let stopped = false;
+function WorkoutActions({
+  unitIdx,
+  update,
+  units,
+  setWorkoutSheet,
+  appState,
+  A,
+  requestFinish,
+}: WorkoutActionsProps) {
+  const { t } = useTranslation();
+  const updateActive = useStore((state) => state.updateActive);
 
-    const ping = (active: boolean) => {
-      const A2 = useStore.getState().appState.active;
+  return (
+    <SpaceBetween size="s" className="pt-3 pb-10">
+      <SpaceBetween direction="horizontal" size="s" alignItems="center" className="flex-nowrap">
+        <Button
+          className="w-0 flex-1 shrink"
+          disabled={unitIdx <= 0}
+          onClick={() =>
+            updateActive((active) => {
+              active.cur = units[unitIdx - 1][0];
+            })
+          }
+        >
+          <Icon name="chevronLeft" />
+          {t("common.previous", "Prev")}
+        </Button>
+        <Button
+          className="w-0 flex-1 shrink"
+          disabled={unitIdx < 0 || unitIdx >= units.length - 1}
+          onClick={() =>
+            updateActive((active) => {
+              active.cur = units[unitIdx + 1][0];
+            })
+          }
+        >
+          {t("common.next", "Next")}
+          <Icon name="chevronRight" />
+        </Button>
+      </SpaceBetween>
+      <Button
+        className="w-full"
+        onClick={() =>
+          setWorkoutSheet({
+            type: "picker",
+            onPick: (exercise) =>
+              setWorkoutSheet({
+                type: "config",
+                exercise,
+                existing: null,
+                onSave: (config) =>
+                  update((s) => {
+                    const act = s.active;
 
-      if (!A2) {
-        return;
-      }
+                    if (!act) {
+                      return;
+                    }
 
-      const u = supersetUnits(A2.entries);
-      const c = Math.min(A2.cur, Math.max(0, A2.entries.length - 1));
-      const ui = u.findIndex((x) => x.includes(c));
-      const tot = A2.entries.reduce((n, e) => n + e.sets.filter((s) => !isWarmup(s)).length, 0);
-      api("/api/activity", {
-        method: "POST",
-        body: JSON.stringify({
-          active,
-          name: A2.name,
-          exIdx: ui + 1,
-          exTotal: u.length,
-          setsDone: setsDoneActive(A2),
-          setsTotal: tot,
-          startedAt: A2.start,
-        }),
-      }).catch(() => {});
-    };
+                    const full = { ...config, id: exercise.id };
 
-    ping(true);
+                    const plan = nextPrescription(
+                      s,
+                      full,
+                      s.routines.find((r) => r.id === act.routineId) ?? null,
+                    );
 
-    const iv = setInterval(() => {
-      if (!stopped) {
-        ping(true);
-      }
-    }, 20000);
+                    act.entries.push({
+                      id: exercise.id,
+                      target: { ...config },
+                      plan,
+                      sets: applyPrescription(buildSets(s, full), plan),
+                    });
+                    act.cur = act.entries.length - 1;
+                  }),
+                onDelete: null,
+                routine: appState.routines.find((routine) => routine.id === A.routineId) ?? null,
+              }),
+          })
+        }
+      >
+        <Icon name="plus" />
+        {t("exercise.addExercise", "Add exercise")}
+      </Button>
+      {(() => {
+        const exDone = A.entries.filter((e) => e.sets.length && e.sets.every((s) => s.done)).length;
 
-    return () => {
-      stopped = true;
-      clearInterval(iv);
+        const allDone = A.entries.length > 0 && exDone === A.entries.length;
 
-      // best-effort "left" signal: sendBeacon survives a tab close, fetch covers in-app nav
-      try {
-        navigator.sendBeacon?.(
-          "/api/activity",
-          new Blob([JSON.stringify({ active: false })], {
-            type: "application/json",
-          }),
+        return (
+          <Button
+            variant={allDone ? "default" : "quiet"}
+            className="w-full"
+            onClick={requestFinish}
+          >
+            {allDone
+              ? t("workout.completion.finishWorkout", "Finish workout")
+              : t(
+                  "workout.finishWorkoutEarlyProgress",
+                  "Finish workout early · {{progress}} exercises",
+                  { progress: exDone + "/" + A.entries.length },
+                )}
+          </Button>
         );
-      } catch {
-        /* */
-      }
-
-      api("/api/activity", {
-        method: "POST",
-        body: JSON.stringify({ active: false }),
-      }).catch(() => {});
-    };
-  }, [userId]);
+      })()}
+    </SpaceBetween>
+  );
 }

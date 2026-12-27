@@ -27,6 +27,7 @@ type Config struct {
 	ZeroRouterKey, ZeroRouterModel string
 	DBPath                         string
 	ConvexURL                      string
+	GarminIssuer, GarminResource   string
 
 	SharedClientID, SharedClientSecret string
 }
@@ -51,10 +52,12 @@ func Load() Config {
 
 	origin := env("ORIGIN", "http://localhost:8080")
 	return Config{
-		ConvexURL: os.Getenv("CONVEX_URL"),
-		Port:      env("PORT", "3000"),
-		DataDir:   dataDir,
-		DBPath:    env("DB_PATH", filepath.Join(dataDir, "opengym.db")),
+		ConvexURL:      os.Getenv("CONVEX_URL"),
+		GarminIssuer:   env("GARMIN_AUTH_ISSUER", "https://auth.aranlucas.workers.dev/api/auth"),
+		GarminResource: env("GARMIN_MCP_RESOURCE", "https://garmin.lucasarango.space/mcp"),
+		Port:           env("PORT", "3000"),
+		DataDir:        dataDir,
+		DBPath:         env("DB_PATH", filepath.Join(dataDir, "opengym.db")),
 
 		Origin:          origin,
 		PublicURL:       strings.TrimRight(env("PUBLIC_URL", origin), "/"),

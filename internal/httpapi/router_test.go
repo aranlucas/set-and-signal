@@ -316,10 +316,12 @@ func TestRouteContractAdminActivityPush(t *testing.T) {
 		{"activity rejects bearer (cookie-only)", "POST", "/api/activity", `{"active":true}`, "bearer", 401, "not signed in", false},
 		{"activity unauthenticated", "POST", "/api/activity", `{}`, "", 401, "not signed in", false},
 		{"push subscribe rejects bearer", "POST", "/api/push/subscribe", `{"subscription":{}}`, "bearer", 401, "not signed in", false},
+		{"push subscribe invalid payload", "POST", "/api/push/subscribe", `{"subscription":{"endpoint":"https://x"}}`, "cookie", 400, "", false},
 		{"push unsubscribe rejects bearer", "POST", "/api/push/unsubscribe", `{}`, "bearer", 401, "not signed in", false},
 		// Rest timers require a numeric duration within the supported range.
 		{"rest-timer rejects nonnumeric seconds", "POST", "/api/push/rest-timer", `{"seconds":"soon"}`, "cookie", 400, "bad json", false},
 		{"rest-timer requires seconds", "POST", "/api/push/rest-timer", `{}`, "cookie", 400, "", false},
+		{"rest-timer cancel ok", "POST", "/api/push/rest-timer/cancel", `{}`, "cookie", 200, "", false},
 		{"admin users unauthenticated", "GET", "/api/admin/users", "", "", 401, "not signed in", false},
 		{"admin users rejects bearer", "GET", "/api/admin/users", "", "bearer", 401, "not signed in", false},
 		{"admin users forbidden for non-admin session", "GET", "/api/admin/users", "", "cookie", 403, "forbidden", false},
@@ -725,6 +727,76 @@ func TestLegacyAdminDenied(t *testing.T) {
 		e.srv.Cfg.AdminSubs = subs
 		if resp, _ := e.do("GET", "/api/admin/users", "", "cookie"); resp.StatusCode != 403 {
 			t.Errorf("ADMIN_SUBS=%v: got %d, want 403", subs, resp.StatusCode)
+		}
+	}
+}
+
+func TestNativeBearerIdentity(t *testing.T) {
+	e := newTestEnv(t)
+	if err := e.st.CreateUser(store.User{ID: "u2", Name: "Bob"}); err != nil {
+		t.Fatal(err)
+	}
+	cookie := e.cookieVal("u2")
+	router := Router(e.srv)
+	request := func(method, path, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
+		req.AddCookie(&http.Cookie{Name: "gymsid", Value: cookie})
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	for _, tc := range []struct{ path, want string }{
+		{"/api/me", "u2"},
+		{"/api/native/me", "u1"},
+	} {
+		w := request("GET", tc.path, e.bearer)
+		var body userResponse
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.User.ID != tc.want {
+			t.Errorf("%s: status %d user %q, want %q", tc.path, w.Code, body.User.ID, tc.want)
+		}
+	}
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/native/me"}, {"POST", "/api/workout/finalize"},
+	} {
+		for _, token := range []string{"", "invalid"} {
+			w := request(tc.method, tc.path, token)
+			if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Bearer") {
+				t.Errorf("%s with token present=%t: expected bearer challenge, got %d", tc.path, token != "", w.Code)
+			}
+		}
+	}
+	// A valid bearer reaches body validation without writing a workout.
+	if w := request("POST", "/api/workout/finalize", e.bearer); w.Code != 400 {
+		t.Errorf("expected invalid workout id, got %d", w.Code)
+	}
+	for _, path := range []string{"/api/convex/token", "/api/garmin/status"} {
+		if w := request("GET", path, "invalid"); w.Code != 401 {
+			t.Errorf("%s fell back to cookie: %d", path, w.Code)
+		}
+	}
+}
+
+// Even a request with no OAuth server configured must fail closed before
+// touching the cookie session or the database.
+func TestNativeBearerChallenge(t *testing.T) {
+	router := Router(&Server{})
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/native/me"}, {"POST", "/api/workout/finalize"},
+	} {
+		for _, header := range []string{"", "Bearer invalid"} {
+			req := httptest.NewRequest(tc.method, tc.path, nil)
+			req.AddCookie(&http.Cookie{Name: "gymsid", Value: "ignored"})
+			if header != "" {
+				req.Header.Set("Authorization", header)
+			}
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Bearer") {
+				t.Errorf("%s: expected bearer challenge, got %d %v", tc.path, w.Code, w.Header())
+			}
 		}
 	}
 }

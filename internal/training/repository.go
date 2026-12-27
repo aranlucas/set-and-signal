@@ -149,6 +149,7 @@ func (r *TrainingDataRepository) PutWorkout(uid string, workout MCPWorkout) (MCP
 	err = r.Mutate(uid, nil, func(data *TrainingData) error {
 		for i := range data.Workouts {
 			if data.Workouts[i].ID == workout.ID {
+				workout.ProgressionApplied = append([]string(nil), data.Workouts[i].ProgressionApplied...)
 				if data.Workouts[i].D == workout.D {
 					// Preserve the relative order of sessions on the same day.
 					data.Workouts[i] = workout
@@ -167,6 +168,20 @@ func (r *TrainingDataRepository) PutWorkout(uid string, workout MCPWorkout) (MCP
 		return MCPWorkout{}, err
 	}
 	return workout, nil
+}
+
+// FinalizeWorkout updates the plan after an owner-scoped record commit. A record
+// deleted in the meantime stays deleted. Saved-state policies guard replay by id.
+func (r *TrainingDataRepository) FinalizeWorkout(uid, id string) error {
+	return r.Mutate(uid, nil, func(data *TrainingData) error {
+		for _, workout := range data.Workouts {
+			if workout.ID == id {
+				persistRoutineWorkingWeights(data, workout)
+				return nil
+			}
+		}
+		return nil
+	})
 }
 
 // insertByDate adds a new workout at its date. Readers take the last workout as
@@ -238,13 +253,14 @@ func mergeTrainingData(raw jsontext.Value, data TrainingData) (jsontext.Value, e
 	return json.Marshal(doc)
 }
 
+// Derive ownership from the persisted type so clearing a newly added optional
+// field cannot leave its old value behind in the original document.
 var trainingDataJSONKeys = func() []string {
-	fields := reflect.VisibleFields(reflect.TypeFor[TrainingData]())
-	keys := make([]string, 0, len(fields))
-	for _, field := range fields {
-		key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if field.IsExported() && key != "" && key != "-" {
-			keys = append(keys, key)
+	keys := make([]string, 0, reflect.TypeFor[TrainingData]().NumField())
+	for field := range reflect.TypeFor[TrainingData]().Fields() {
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			keys = append(keys, name)
 		}
 	}
 	return keys

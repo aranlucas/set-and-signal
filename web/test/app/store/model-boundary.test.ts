@@ -1,7 +1,7 @@
 import * as validation from "valibot";
 import { jsonValue } from "@/shared/lib/schemas";
 import { describe, expect, it } from "vitest";
-import { canonical, joinState, splitState } from "../../../convex/model";
+import { canonical, joinState, splitState } from "@set-and-signal/training/state";
 
 describe("forward-compatible persistence boundary", () => {
   it("preserves unknown nested fields, record metadata and prototype-named keys", () => {
@@ -29,6 +29,11 @@ describe("forward-compatible persistence boundary", () => {
     );
     expect(canonical({ optional: undefined })).toBe("{}");
     expect(canonical({ optional: null })).toBe('{"optional":null}');
+    expect(splitState({ routines: [{ id: "b" }, { id: "a" }] }).at(-1)).toEqual({
+      key: "order/routines",
+      value: '["b","a"]',
+    });
+    expect(() => splitState({ workouts: [{ id: "a" }, { id: "a" }] })).toThrow("duplicate");
     expect(() => splitState({ workouts: [{ id: 5 }] })).toThrow("Invalid");
   });
 });

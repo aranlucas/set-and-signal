@@ -1,27 +1,29 @@
 # Set & Signal
 
 [![CI](https://github.com/aranlucas/set-and-signal/actions/workflows/ci.yml/badge.svg)](https://github.com/aranlucas/set-and-signal/actions/workflows/ci.yml)
+[![Android](https://github.com/aranlucas/set-and-signal/actions/workflows/consolidated-apps.yml/badge.svg)](https://github.com/aranlucas/set-and-signal/actions/workflows/consolidated-apps.yml)
 [![License](https://img.shields.io/github/license/aranlucas/set-and-signal)](LICENSE)
 
-[Plan or log a workout](https://gym.lucasarango.space/)
+[Open the current production app](https://gym.lucasarango.space/) · [Android](apps/android/README.md) · [Garmin](https://github.com/aranlucas/garmin-mcp)
 
 ![A barbell with orange plates below a rising line of light.](web/public/cover.jpg)
 
-Set & Signal is a self-hostable workout planner and training log, built as a
-React/Vite app embedded in a Go server. Hosted accounts use Convex for training
-records and SQLite for identity and operations; guest and standalone mobile
-training data stays on-device. An optional AI assistant and an OAuth-protected
-MCP endpoint let assistant clients work with training data.
+Set & Signal is a self-hostable workout planner and training log. Plan sessions
+on the web, record sets on the web or an Android phone, review history, send
+workouts to a Garmin watch, and ask an AI assistant about your training over MCP.
+
+The [Garmin connector](https://github.com/aranlucas/garmin-mcp) deploys independently
+at `https://garmin.lucasarango.space/mcp`. Test calendar writes only with mocks.
 
 ## Run locally
 
-Use the Go version in `go.mod`, Node.js from `.node-version`, and pnpm from the
-root `package.json`. The API needs a Convex deployment and a shared sign-in client.
+Requires Go 1.27+, Node.js 24+ and pnpm 12+. The API needs a Convex deployment and a
+shared sign-in client.
 
 1. `pnpm install --frozen-lockfile`
 2. From `web`, run `pnpm exec convex dev` to link a deployment. It writes
    `VITE_CONVEX_URL` to ignored `web/.env.local`. Add the same value there as
-   `CONVEX_URL`, and `PUBLIC_URL=https://set-and-signal.localhost`.
+   `CONVEX_URL`, and set `PUBLIC_URL` there to `https://set-and-signal.localhost`.
 3. From the root, create the signing key and print its public JWKS:
    `DATA_DIR="$PWD/data" go run ./cmd/opengym-convex-key`
 4. From `web`, use `pnpm exec convex env set` to set `AUTH_ISSUER` (exactly the
@@ -32,31 +34,36 @@ root `package.json`. The API needs a Convex deployment and a shared sign-in clie
    PKCE, scopes `openid profile email`, callback
    `https://set-and-signal.localhost/api/auth/callback`. Save
    `SHARED_AUTH_CLIENT_ID` and `SHARED_AUTH_CLIENT_SECRET` in the `/set-and-signal`
-   folder of Infisical. Without an Infisical login, put them in an ignored root
-   `.env.local` and set `NO_INFISICAL=true` in the environment.
+   folder of Infisical.
 6. Run `pnpm dev` and open `https://set-and-signal.localhost`.
 
 API data goes to `./data`. The first run of
 [Portless](https://github.com/vercel-labs/portless) may ask for `sudo` to bind port
-443 and trust a local certificate. Keep `.env.local` files and signing keys out of Git.
+443 and trust a local certificate. `pnpm dev:api` runs under `varlock`: [.env.schema](.env.schema) loads the API's secrets from the `/set-and-signal` folder of our Infisical and its Convex settings from `web/.env.local`. Without Infisical access, set `NO_INFISICAL=true` and put the values in an ignored root `.env.local`. Keep `web/.env.local`, signing keys and provider
+credentials out of Git. Start Android with `pnpm dev:android`.
 
-## Self-hosting
+A first verified browser sign-in creates a profile. To retain an existing profile,
+back up SQLite, stop writes, and run [link-user.sql](docs/link-user.sql) for the
+verified subject and local ID before first sign-in. Never link by email or display name.
 
-`.env.schema` lists every variable the API reads; `internal/config/config.go` has the
-defaults. Keep `PUBLIC_URL` and `ORIGIN` equal to the public origin, and list admins'
-shared Auth `sub` values in `ADMIN_SUBS`. Run `pnpm exec convex deploy` from `web`
-before deploying an API or frontend change that depends on new functions. For
-MCP, register `<PUBLIC_URL>/mcp` as a resource with the `workset` scope in shared Auth.
-See the [Railway guide](.railway/README.md) for the existing infrastructure.
+Run `pnpm check` before a pull request; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To keep data from a profile that predates shared sign-in, back up SQLite, stop
-writes, and run [link-user.sql](docs/link-user.sql) before that person first signs
-in. It rolls back until you change its final statement in a local copy. Never infer a link from email or display name.
+## Configuration
 
-A deployment operator controls the API, Convex project, and persistent volume.
-The optional ZeroRouter feature sends selected prompts to that provider; review
-[SECURITY.md](SECURITY.md) before exposing an instance to other users.
+`.env.example` lists every variable the Go API reads. In production, `PUBLIC_URL` and
+`ORIGIN` must be the reachable HTTPS browser origin, `DATA_DIR` must be persistent, and
+`ADMIN_SUBS` lists admins' shared Auth user IDs. `ZEROROUTER_API_KEY` turns on optional
+AI planning; ZeroRouter keeps prompts and replies about 14 days. See the
+[Railway guide](.railway/README.md) for deployment. Run `pnpm exec convex deploy` from
+`web` before deploying an API or frontend change that depends on new functions.
 
-Contributor checks are in [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under
-[GNU AGPL v3 or later](LICENSE). Preserve the third-party attributions and
-exercise-media restrictions in [NOTICE.md](NOTICE.md).
+## Licence and privacy
+
+Licensed under the [GNU AGPL v3 or later](LICENSE). Attribution is in
+[NOTICE.md](NOTICE.md) and imported source revisions in
+[PROVENANCE.json](PROVENANCE.json). Report vulnerabilities as described in
+[SECURITY.md](SECURITY.md).
+
+Training records are scoped to each account, but whoever operates a deployment
+controls the API, the Convex project and the data volume. Review `SECURITY.md`
+before exposing an instance to other users.

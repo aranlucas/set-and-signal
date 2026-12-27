@@ -6,7 +6,7 @@ import { useStore } from "@/app/store/useStore";
 import { EXDB, BODYPARTS, allExercises, equipmentOf } from "@/domain/exercises/exercises";
 import { bestWeightsFor } from "@/domain/training/history";
 import { fmtNum } from "@/shared/lib/format";
-import { Thumb } from "@/features/exercises/Media";
+import { Thumb } from "@/shared/components/Media";
 import { ExerciseDetail } from "@/features/exercises/ExerciseDetailSheet";
 import { AddToRoutine } from "@/features/exercises/ExercisePickerSheet";
 import { CustomExerciseForm } from "@/features/exercises/CustomExerciseSheet";
@@ -15,11 +15,11 @@ import { Header } from "@/shared/components/Header";
 import Icon from "@/shared/components/Icon";
 import { SpaceBetween } from "@/shared/components/SpaceBetween";
 import { Button } from "@/shared/ui/button";
-import ConfirmDialog from "@/shared/components/ConfirmDialog";
+import { DeleteConfirmation, type Confirmation } from "@/shared/components/DeleteConfirmation";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
-import { toCatalogExercise, type SheetEx } from "@/domain/exercises/exercise-view";
+import { toCatalogExercise, type SheetEx } from "@/features/exercises/sheet-shared";
 import { removeCustomExercise } from "@/features/exercises/custom-delete";
 import { cn } from "@/shared/lib/utils";
 import { exerciseSearchScore } from "@/domain/exercises/exercise-search";
@@ -43,8 +43,6 @@ type LibrarySheet =
       onDelete?: (() => void) | null;
       routine?: Routine | null;
     };
-
-type Confirmation = { title: string; message: string; onConfirm: () => void };
 
 const isCustomExercise = (exercise: SheetEx): exercise is CustomEx => exercise.custom === true;
 
@@ -334,11 +332,7 @@ function LibrarySheetOverlay({
 }: LibrarySheetOverlayProps) {
   const { t } = useTranslation();
 
-  const confirmDelete = (customExercise: CustomEx | null) => {
-    if (!customExercise) {
-      return;
-    }
-
+  const confirmDelete = (customExercise: CustomEx) => {
     setConfirmation({
       title: t("customExercise.delete", "Delete “{{name}}”?", {
         name: customExercise.n,
@@ -371,7 +365,8 @@ function LibrarySheetOverlay({
                   return;
                 }
 
-                confirmDelete(sheet.exercise);
+                const customExercise = sheet.exercise;
+                confirmDelete(customExercise);
               }}
             />
           )}
@@ -390,7 +385,17 @@ function LibrarySheetOverlay({
               prefillName={sheet.prefillName}
               onDone={sheet.onDone}
               onDelete={
-                sheet.existingExercise ? () => confirmDelete(sheet.existingExercise) : undefined
+                sheet.existingExercise
+                  ? () => {
+                      const customExercise = sheet.existingExercise;
+
+                      if (!customExercise) {
+                        return;
+                      }
+
+                      confirmDelete(customExercise);
+                    }
+                  : undefined
               }
               close={closeSheet}
             />
@@ -408,21 +413,7 @@ function LibrarySheetOverlay({
           )}
         </SheetContent>
       </Sheet>
-      {confirmation && (
-        <ConfirmDialog
-          open
-          danger
-          title={confirmation.title}
-          description={confirmation.message}
-          confirmLabel={t("common.delete", "Delete")}
-          onConfirm={confirmation.onConfirm}
-          onOpenChange={(open) => {
-            if (!open) {
-              setConfirmation(null);
-            }
-          }}
-        />
-      )}
+      <DeleteConfirmation confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </>
   );
 }

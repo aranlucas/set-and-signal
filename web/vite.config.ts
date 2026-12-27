@@ -8,12 +8,9 @@ const backend = process.env.API_TARGET || "http://127.0.0.1:3000";
 
 const media = process.env.MEDIA_TARGET;
 
-type DevProxy = Record<"/api", ProxyOptions> &
-  Partial<Record<"/.well-known" | "/mcp" | "/img" | "/gif", ProxyOptions>>;
+const proxy: Record<string, ProxyOptions> = {};
 
-const proxy: DevProxy = {
-  "/api": { target: backend, changeOrigin: true },
-};
+proxy["/api"] = { target: backend, changeOrigin: true };
 
 // Keep login cookies, OAuth callbacks, and MCP discovery on the browser origin.
 if (process.env.PORTLESS_URL) {

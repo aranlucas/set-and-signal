@@ -8,6 +8,14 @@ import (
 	"github.com/aranlucas/set-and-signal/internal/exercises"
 )
 
+// HistoryQuery filters completed workouts.
+type HistoryQuery struct {
+	Since      string
+	Until      string
+	ExerciseID string
+	Limit      int
+}
+
 // Day resolves a calendar date from the closed MCP state graph.
 // Overrides take precedence over the weekly schedule, but invalid overrides
 // intentionally fall back to the weekly slot to match the web application.

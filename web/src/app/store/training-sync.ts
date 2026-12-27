@@ -4,9 +4,12 @@ import { makeFunctionReference } from "convex/server";
 import { api } from "@/shared/lib/api";
 import { parseStoredState, type ParsedAppStatePatch } from "@/shared/lib/schemas";
 import type { AppState } from "@/shared/lib/types";
-import { joinState, splitState } from "../../../convex/model";
+import { canonical, joinState, splitState } from "@set-and-signal/training/state";
 
-type CommitValue = { changes: Change[] };
+/** Fields come from a parsed document or straight from an edit; both are valid state. */
+type SavedState = { [Field in keyof AppState]?: AppState[Field] | ParsedAppStatePatch[Field] };
+
+type CommitValue = { changes: Change[]; operationId?: string };
 
 export type SyncPhase = "loading" | "saving" | "saved" | "offline" | "error" | "conflict";
 
@@ -14,11 +17,7 @@ export type SyncStatus = { phase: SyncPhase; pending: number };
 
 export type SyncConflict = { key: string; local: string | null; remote: string | null };
 
-type EncodedRecord = [key: string, value: string];
-
-type Identified = { id: string };
-
-type Change = { key: string; expected: string | null; value: string | null };
+type Change = { key: string; expected: string | null; value: string | null; operationId?: string };
 
 const snapshot = makeFunctionReference<"query", Record<string, never>, unknown>(
   "training:snapshot",
@@ -34,40 +33,39 @@ const summarySchema = v.object({ lastSync: v.nullable(v.number()) });
 
 const committedSchema = v.object({ previous: v.number(), revision: v.number() });
 
-const collections = ["workouts", "routines", "customEx"] as const;
+// State is never edited in place, so a value both sides hold by reference is
+// unchanged. Encoding only the rest keeps an edit's cost independent of the history.
+export function changesBetween(before: Partial<AppState>, after: Partial<AppState>): Change[] {
+  const held = new Map(Object.entries(before));
+  const wanted = new Map(Object.entries(after));
+  const shared = new Set<unknown>();
 
-/** Reduces the items both states share to their id, which keeps order and identity comparable. */
-function withoutShared(state: Partial<AppState>, other: Partial<AppState>): Partial<AppState> {
-  const reduced = Object.fromEntries(
-    collections.flatMap((field) => {
-      const items = state[field];
-      const shared = new Set<unknown>(other[field]);
+  for (const [field, value] of wanted) {
+    const previous = held.get(field);
 
-      return items
-        ? [[field, items.map((item) => (shared.has(item) ? { id: item.id } : item))]]
-        : [];
-    }),
-  );
+    if (previous === value) {
+      held.delete(field);
+      wanted.delete(field);
+    } else if (Array.isArray(previous) && Array.isArray(value)) {
+      const items = new Set<unknown>(previous);
 
-  return { ...state, ...reduced };
-}
+      for (const item of value) {
+        if (items.has(item)) {
+          shared.add(item);
+        }
+      }
+    }
+  }
 
-// Edits share everything they did not touch with the previous state, so an identical
-// reference needs no encoding. Only what remains is compared by value.
-function changesBetween(before: Partial<AppState>, after: Partial<AppState>): Change[] {
-  const current = new Map<string, unknown>(Object.entries(after));
-  const changed = Object.entries(before).filter(([field, value]) => current.get(field) !== value);
-  const previous = new Map<string, unknown>(Object.entries(before));
-  const edited = Object.entries(after).filter(([field, value]) => previous.get(field) !== value);
-  const oldFields: Partial<AppState> = Object.fromEntries(changed);
-  const nextFields: Partial<AppState> = Object.fromEntries(edited);
+  // eslint-disable-next-line anti-slop/no-unknown-parameters -- Matches the canonical codec it stands in for.
+  const encode = (item: unknown) => (shared.has(item) ? "" : canonical(item));
 
   const old = new Map(
-    splitState(withoutShared(oldFields, nextFields)).map((row) => [row.key, row.value]),
+    splitState(Object.fromEntries(held), encode).map((row) => [row.key, row.value]),
   );
 
   const next = new Map(
-    splitState(withoutShared(nextFields, oldFields)).map((row) => [row.key, row.value]),
+    splitState(Object.fromEntries(wanted), encode).map((row) => [row.key, row.value]),
   );
 
   return [...new Set([...old.keys(), ...next.keys()])].flatMap((key) => {
@@ -78,22 +76,11 @@ function changesBetween(before: Partial<AppState>, after: Partial<AppState>): Ch
   });
 }
 
-function decode(records: Iterable<EncodedRecord>, revision: number) {
-  return parseStoredState(
-    JSON.stringify(
-      joinState(
-        [...records].map(([key, value]) => ({ key, value })),
-        revision,
-      ),
-    ),
-  );
-}
+/** The app state field a record belongs to: `order/workouts` and `workouts/w1` are both `workouts`. */
+function fieldOf(key: string) {
+  const [kind = "", name = ""] = key.split("/", 2);
 
-/** The items named by `ids`, preferring the freshly decoded version of each. */
-function inOrder<T extends Identified>(ids: string[], stored: T[] = [], fresh: T[] = []): T[] {
-  const byId = new Map([...stored, ...fresh].map((item) => [item.id, item]));
-
-  return ids.flatMap((id) => byId.get(id) ?? []);
+  return kind === "field" || kind === "order" ? name : kind;
 }
 
 async function credentials(uid: string) {
@@ -110,6 +97,7 @@ async function credentials(uid: string) {
 }
 
 const changeSchema = v.object({
+  operationId: v.optional(v.string()),
   key: v.string(),
   expected: v.nullable(v.string()),
   value: v.nullable(v.string()),
@@ -159,9 +147,8 @@ export class TrainingSync {
   private closed = false;
   private queue: Change[][];
   private known = new Map<string, string>();
-  // The last state decoded from `known`, and the keys edited since then.
-  private decoded: ParsedAppStatePatch;
-  private edited = new Set<string>();
+  // The same records as `known`, as the state the app already holds.
+  private state: SavedState = {};
   // The server revision `known` was built on. Undefined forces a download.
   private revision: number | undefined;
   // The newest revision the server has announced.
@@ -169,13 +156,13 @@ export class TrainingSync {
   private flushing: Promise<void> | undefined;
   private readonly key: string;
   private readonly uid: string;
-  private readonly receive: (state: ParsedAppStatePatch) => void;
+  private readonly receive: (state: SavedState) => void;
   private readonly failed: (cause: unknown) => void;
   private readonly status: (status: SyncStatus) => void;
   private readonly dependencies: TrainingSyncDependencies;
   constructor(
     uid: string,
-    receive: (state: ParsedAppStatePatch) => void,
+    receive: (state: SavedState) => void,
     failed: (cause: unknown) => void,
     status: (status: SyncStatus) => void = () => {},
     dependencies: TrainingSyncDependencies = defaultDependencies,
@@ -197,24 +184,19 @@ export class TrainingSync {
 
     this.key = `gym_pending_convex:${uid}`;
     const cached = parseStoredState(localStorage.getItem(`gym_cache:${uid}`));
-    this.known = new Map(splitState(cached ?? {}).map((row) => [row.key, row.value]));
-    this.decoded = cached ?? {};
+    this.state = cached ?? {};
+    this.known = new Map(splitState(this.state).map((row) => [row.key, row.value]));
     // Pending edits shown before they are saved are cached with revision 0.
     this.revision = cached?._ts || undefined;
     this.queue = readQueue(this.key);
 
     for (const batch of this.queue) {
-      this.applyLocally(batch);
-    }
-  }
-  private applyLocally(changes: Change[]) {
-    for (const change of changes) {
-      this.edited.add(change.key);
-
-      if (change.value === null) {
-        this.known.delete(change.key);
-      } else {
-        this.known.set(change.key, change.value);
+      for (const change of batch) {
+        if (change.value === null) {
+          this.known.delete(change.key);
+        } else {
+          this.known.set(change.key, change.value);
+        }
       }
     }
   }
@@ -228,10 +210,21 @@ export class TrainingSync {
     this.status({ phase, pending: this.queue.length });
   }
   private showPending() {
-    const state = decode(this.known, 0);
+    const state = parseStoredState(
+      JSON.stringify(
+        joinState(
+          [...this.known].map(([key, value]) => ({ key, value })),
+          0,
+        ),
+      ),
+    );
 
     if (state) {
+      this.state = state;
       this.receive(state);
+    } else {
+      // `state` lacks these edits, so only a download can bring it up to date.
+      this.revision = undefined;
     }
   }
   async start() {
@@ -314,7 +307,11 @@ export class TrainingSync {
   private accept(value: unknown) {
     if (value === null) {
       this.known.clear();
-      this.settle({}, 0);
+      this.state = {};
+      this.receive({});
+      this.revision = 0;
+      this.problem = undefined;
+      this.publish();
 
       return;
     }
@@ -326,98 +323,31 @@ export class TrainingSync {
     }
 
     this.known = new Map(splitState(state).map((row) => [row.key, row.value]));
-    this.settle(state, state._ts);
-  }
-  private settle(state: ParsedAppStatePatch, revision: number | undefined) {
-    this.decoded = state;
-    this.edited.clear();
+    this.state = state;
     this.receive(state);
-    this.revision = revision;
+    this.revision = state._ts;
     this.problem = undefined;
     this.publish();
   }
-  // This device's own edits were the only change, so only those records are decoded
-  // and checked. Everything else is carried over from the last decoded state.
-  private acceptEdits(revision: number) {
-    const records = new Map<string, string>();
-    const orders = new Map<string, string[]>();
-
-    for (const key of this.edited) {
-      const value = this.known.get(key);
-      const [kind, id] = [key.slice(0, key.indexOf("/")), key.slice(key.indexOf("/") + 1)];
-
-      if (kind !== "field") {
-        orders.set(kind === "order" ? id : kind, []);
-      }
-
-      if (kind !== "order" && value !== undefined) {
-        records.set(key, value);
-      }
-    }
-
-    for (const field of orders.keys()) {
-      const ids = v.parse(
-        v.array(v.string()),
-        JSON.parse(this.known.get(`order/${field}`) ?? "[]"),
-      );
-
-      orders.set(field, ids);
-      records.set(
-        `order/${field}`,
-        JSON.stringify(ids.filter((id) => records.has(`${field}/${id}`))),
-      );
-    }
-
-    const fresh = decode(records, revision);
-
-    if (!fresh) {
-      throw new Error("Invalid training data from Convex");
-    }
-
-    const kept = Object.entries(this.decoded).filter(
-      ([field]) => !this.edited.has(`field/${field}`),
-    );
-
-    const state: ParsedAppStatePatch = { ...Object.fromEntries(kept), ...fresh };
-    const workouts = orders.get("workouts");
-    const routines = orders.get("routines");
-    const customEx = orders.get("customEx");
-
-    if (workouts) {
-      state.workouts = inOrder(workouts, this.decoded.workouts, fresh.workouts);
-    }
-
-    if (routines) {
-      state.routines = inOrder(routines, this.decoded.routines, fresh.routines);
-    }
-
-    if (customEx) {
-      state.customEx = inOrder(customEx, this.decoded.customEx, fresh.customEx);
-    }
-
-    // Decoding can drop or default a property, and `known` follows the decoded value.
-    const encoded = new Map(splitState(fresh).map((row) => [row.key, row.value]));
-
-    for (const key of this.edited) {
-      const value = encoded.get(key);
-
-      if (key.startsWith("order/")) {
-        continue;
-      }
-
-      if (value === undefined) {
-        this.known.delete(key);
-      } else {
-        this.known.set(key, value);
-      }
-    }
-
-    this.settle(state, revision);
-  }
   private persistQueue(next: Change[][]) {
     // A failed write must leave the live queue intact for retry or recovery.
-    localStorage.setItem(this.key, JSON.stringify(next));
-    this.queue = next;
+    // The first change carries local receipt metadata, preserving old queue files.
+    const identified = next.flatMap((batch) => {
+      if (!batch.length) {
+        return [];
+      }
+
+      const value = batch[0]?.operationId
+        ? batch
+        : batch.map((change, index) =>
+            index === 0 ? { ...change, operationId: crypto.randomUUID() } : change,
+          );
+
+      return [value];
+    });
+
+    localStorage.setItem(this.key, JSON.stringify(identified));
+    this.queue = identified;
   }
   enqueue(before: Partial<AppState>, after: Partial<AppState>) {
     const changes = changesBetween(before, after).map((change) => ({
@@ -430,10 +360,44 @@ export class TrainingSync {
       return;
     }
 
+    const fields = new Set(changes.map(({ key }) => fieldOf(key)));
+
+    if (
+      !changes.some((change) => change.key === "field/unit") &&
+      changes.some((change) => change.value !== null && /^(workouts|routines)\//.test(change.key))
+    ) {
+      const unit = this.known.get("field/unit") ?? null;
+      changes.push({ key: "field/unit", expected: unit, value: unit });
+    }
+
+    // Only what changed: `after` also carries local defaults the server never stored,
+    // and caching those as saved would make the next edit to them conflict.
+    const values = new Map(Object.entries(after));
+
+    const edited: SavedState = Object.assign(
+      {},
+      this.state,
+      Object.fromEntries([...fields].map((field) => [field, values.get(field)])),
+    );
+
+    for (const field of fields) {
+      if (values.get(field) === undefined) {
+        Reflect.deleteProperty(edited, field);
+      }
+    }
+
     // Throw before admitting the edit or advancing its baseline if storage rejects it.
     this.persistQueue([...this.queue, changes]);
 
-    this.applyLocally(changes);
+    for (const change of changes) {
+      if (change.value === null) {
+        this.known.delete(change.key);
+      } else {
+        this.known.set(change.key, change.value);
+      }
+    }
+
+    this.state = edited;
     this.publish();
 
     if (this.client && !this.problem) {
@@ -481,22 +445,35 @@ export class TrainingSync {
       return;
     }
 
-    const changes = this.queue[0];
+    let saved = false;
 
-    if (changes) {
-      // Each batch assumes the preceding batch committed. flush drains the next batch after acknowledgment.
-      const committed = await client.mutation(commit, { changes });
+    while (this.queue.length && !this.closed) {
+      const changes = this.queue[0];
+
+      if (!changes) {
+        break;
+      }
+
+      // Persist receipt metadata for legacy queues before the first network write.
+      if (!changes[0]?.operationId) {
+        this.persistQueue(this.queue);
+        continue;
+      }
+
+      const operationId = changes[0].operationId;
+      const payload = changes.map(({ key, expected, value }) => ({ key, expected, value }));
+      // Each batch assumes the preceding batch committed; parallel writes break revisions.
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop
+      const committed = await client.mutation(commit, { changes: payload, operationId }); // eslint-disable-line no-await-in-loop -- Each operation depends on the previous one.
 
       if (this.closed) {
         return;
       }
 
+      // Replaying a committed batch is safe; forgetting an unpersisted acknowledgment is not.
       this.persistQueue(this.queue.slice(1));
       this.advance(committed);
-
-      if (this.queue.length) {
-        return;
-      }
+      saved = true;
     }
 
     if (this.revision === undefined || this.head > this.revision) {
@@ -505,8 +482,12 @@ export class TrainingSync {
       if (!this.closed && !this.queue.length) {
         this.accept(value);
       }
-    } else if (changes) {
-      this.acceptEdits(this.revision);
+    } else if (saved) {
+      // The server checked these edits against its own schema before storing them.
+      this.state = { ...this.state, _ts: this.revision };
+      this.receive(this.state);
+      this.problem = undefined;
+      this.publish();
     } else {
       this.problem = undefined;
       this.publish();
@@ -547,6 +528,17 @@ export class TrainingSync {
       }));
   }
   async resolve(conflicts: SyncConflict[], choice: "local" | "remote") {
+    if (
+      conflicts.some((conflict) => conflict.key === "field/unit") &&
+      this.queue.some((batch) =>
+        batch.some((change) => change.key === "field/unit" && change.expected === change.value),
+      )
+    ) {
+      throw new Error(
+        "Weight units changed on another device. Export pending edits and review their original units before merging.",
+      );
+    }
+
     // Retain both the original pending edits and the reviewed remote versions.
     localStorage.setItem(
       `${this.key}:recovery:${Date.now()}`,

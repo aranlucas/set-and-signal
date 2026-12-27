@@ -2,7 +2,6 @@ import { requireFixture } from "@test/require-fixture";
 import { describe, it, expect } from "vitest";
 import {
   modeOf,
-  isTimed,
   fmtSec,
   setLabel,
   defaultConfig,
@@ -107,11 +106,6 @@ describe("modeOf", () => {
   it("ignores a mode it does not know rather than trusting a bad file", () => {
     expect(modeOf({ id: LIFT, mode: "nonsense" })).toBe("reps");
     expect(modeOf({ id: CARDIO, mode: "" })).toBe("cardio");
-  });
-
-  it("exposes the timed check", () => {
-    expect(isTimed({ id: LIFT, mode: "time" })).toBe(true);
-    expect(isTimed({ id: LIFT })).toBe(false);
   });
 });
 
@@ -285,7 +279,6 @@ describe("logging effort across a session", () => {
     expect(v).toBe(0);
     expect(setLabel(LIFT, { w: 100, r: 3, rir: v })).toBe("100×3 (RIR 0)");
   });
-
   it("never attaches effort to a mode that has no place for it", () => {
     // cardio and timed sets have no third stepper, and their labels ignore the field even
     // if an import or an old file put one there

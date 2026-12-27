@@ -6,19 +6,20 @@ import { useWorkoutTimer } from "@/features/workout/useWorkoutTimer";
 import { DEFAULT_ACCENT, isAccent } from "@/shared/lib/accents";
 import { setLang } from "@/i18n/i18n";
 import { useWakeLock } from "@/shared/lib/wakelock";
-import TabBar from "@/app/components/TabBar";
-import ErrorBoundary from "@/app/components/ErrorBoundary";
-import Toast from "@/app/components/Toast";
-import RestTimer from "@/features/workout/RestTimer";
+import TabBar from "@/shared/components/TabBar";
+import ErrorBoundary from "@/shared/components/ErrorBoundary";
+import Toast from "@/shared/components/Toast";
+import RestTimer from "@/shared/components/RestTimer";
 import Login from "@/features/auth/LoginPage";
 import { cn } from "@/shared/lib/utils";
-import SyncStatus from "@/app/components/SyncStatus";
+import SyncStatus from "@/shared/components/SyncStatus";
 import BrandMark from "@/shared/components/BrandMark";
-import AppNavigation from "@/app/components/AppNavigation";
+import AppNavigation from "@/shared/components/AppNavigation";
 import { nextPlannedRoutine } from "@/domain/training/schedule";
 import { todayISO } from "@/shared/lib/format";
+import type { User } from "@/shared/lib/types";
 
-const loadStartWorkoutSheet = () => import("@/features/workout/StartWorkoutSheet");
+const loadStartWorkoutSheet = () => import("@/shared/components/StartWorkoutSheet");
 
 const StartWorkoutSheet = lazy(loadStartWorkoutSheet);
 
@@ -41,6 +42,9 @@ export default function AppShell() {
     select: (state) => state.matches[1]?.routeId ?? state.location.pathname,
   });
 
+  const theme = useStore((state) => state.appState.theme);
+  const accent = useStore((state) => state.appState.accent);
+  const language = useStore((state) => state.appState.lang);
   const activeWorkout = useStore((state) => state.appState.active);
   const keepAwake = useStore((state) => state.appState.keepAwake);
   const user = useStore((state) => state.user);
@@ -49,11 +53,21 @@ export default function AppShell() {
   const isReady = useStore((state) => state.isReady);
   const isTimerVisible = useWorkoutTimer((state) => Boolean(state.timer || state.work));
   const [startRoutineId, setStartRoutineId] = useState<string | null>(null);
-  const { t } = useTranslation();
-  useDisplayPreferences();
+  const { i18n, t } = useTranslation();
+  const resolvedLanguage = i18n.resolvedLanguage;
+
+  useEffect(() => {
+    applyPrefs(theme, accent);
+  }, [theme, accent]);
+  useEffect(() => {
+    void setLang(language || "en").catch(console.error);
+  }, [language]);
+  useEffect(() => {
+    document.documentElement.lang = resolvedLanguage || language || "en";
+  }, [language, resolvedLanguage]);
   useWakeLock(!!activeWorkout && keepAwake !== false);
 
-  const authed = user || isGuest;
+  const authed = !!user || isGuest;
 
   if (!isReady && !authed) {
     return (
@@ -94,21 +108,13 @@ export default function AppShell() {
           }}
         />
       )}
-      <main
-        id="app"
-        tabIndex={-1}
-        className={cn(
-          authed ? "app-main" : "auth-main",
-          "animate-in duration-200 ease-out fade-in slide-in-from-bottom-1",
-          isTimerVisible && "pb-64!",
-        )}
-        key={pageRouteId}
-      >
-        <ErrorBoundary>
-          {authed && <SyncStatus key={user?.id ?? "local"} />}
-          <ProfileRoute authenticated={!!authed} loading={!!user && !profileLoaded} />
-        </ErrorBoundary>
-      </main>
+      <ApplicationContent
+        authed={authed}
+        isTimerVisible={isTimerVisible}
+        pageRouteId={pageRouteId}
+        user={user}
+        profileLoaded={profileLoaded}
+      />
       {(!user || profileLoaded) && (
         <TabBar
           onStart={(routineId) => {
@@ -138,52 +144,57 @@ export default function AppShell() {
   );
 }
 
-function useDisplayPreferences() {
-  const theme = useStore((state) => state.appState.theme);
-  const accent = useStore((state) => state.appState.accent);
-  const language = useStore((state) => state.appState.lang);
-  const { i18n } = useTranslation();
-  const resolvedLanguage = i18n.resolvedLanguage;
-
-  useEffect(() => {
-    applyPrefs(theme, accent);
-  }, [theme, accent]);
-  useEffect(() => {
-    void setLang(language || "en").catch(console.error);
-  }, [language]);
-  useEffect(() => {
-    document.documentElement.lang = resolvedLanguage || language || "en";
-  }, [language, resolvedLanguage]);
+interface ApplicationContentProps {
+  authed: boolean;
+  isTimerVisible: boolean;
+  pageRouteId: string;
+  user: User | null;
+  profileLoaded: boolean;
 }
 
-type ProfileRouteProps = {
-  authenticated: boolean;
-  loading: boolean;
-};
-
-function ProfileRoute({ authenticated, loading }: ProfileRouteProps) {
+function ApplicationContent({
+  authed,
+  isTimerVisible,
+  pageRouteId,
+  user,
+  profileLoaded,
+}: ApplicationContentProps) {
   const { t } = useTranslation();
 
-  if (!authenticated) {
-    return <Login />;
-  }
-
-  if (!loading) {
-    return <Outlet />;
-  }
-
   return (
-    <section className="training-loading" aria-busy="true">
-      <BrandMark className="size-10 text-primary" />
-      <h1 className="mt-6 font-heading text-3xl">
-        {t("sync.loadingProfile", "Getting your training log")}
-      </h1>
-      <p className="mt-3 max-w-prose text-muted-foreground">
-        {t(
-          "sync.loadingProfileDetail",
-          "Your plan and history will appear when we connect. If this is your first visit on this device, an internet connection is needed.",
+    <main
+      id="app"
+      tabIndex={-1}
+      className={cn(
+        authed ? "app-main" : "auth-main",
+        "animate-in duration-200 ease-out fade-in slide-in-from-bottom-1",
+        isTimerVisible && "pb-64!",
+      )}
+      key={pageRouteId}
+    >
+      <ErrorBoundary>
+        {authed && <SyncStatus key={user?.id ?? "local"} />}
+        {authed ? (
+          user && !profileLoaded ? (
+            <section className="training-loading" aria-busy="true">
+              <BrandMark className="size-10 text-primary" />
+              <h1 className="mt-6 font-heading text-3xl">
+                {t("sync.loadingProfile", "Getting your training log")}
+              </h1>
+              <p className="mt-3 max-w-prose text-muted-foreground">
+                {t(
+                  "sync.loadingProfileDetail",
+                  "Your plan and history will appear when we connect. If this is your first visit on this device, an internet connection is needed.",
+                )}
+              </p>
+            </section>
+          ) : (
+            <Outlet />
+          )
+        ) : (
+          <Login />
         )}
-      </p>
-    </section>
+      </ErrorBoundary>
+    </main>
   );
 }

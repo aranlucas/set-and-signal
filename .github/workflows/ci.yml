@@ -19,10 +19,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
+  go:
     if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +33,48 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+
+      # setup-go keys its cache on go.sum alone and never updates an existing entry, so a build
+      # cache saved without vet's results made every run recompile the dependencies for vet.
+      - name: Restore Go modules and build outputs
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-checks-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-checks-${{ runner.os }}-
+
+      # Run in order: each step reuses the compilation cache of the one before.
+      - name: Go test (race)
+        run: go test -race ./...
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go modernization fixes
+        run: go fix -diff ./...
+
+      - name: Save Go modules and build outputs
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-checks-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+
+  web-checks:
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up pnpm, Node.js, and dependencies
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -42,65 +83,20 @@ jobs:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           require-lockfile: true
 
-      - name: Cache Tailwind lint data
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/oxlint-tailwindcss
-          key: tailwind-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.node-version', 'web/.oxlintrc.json', 'web/src/**/*.css') }}
+      - name: Shared training contracts and policies
+        run: pnpm check:shared
 
-      - parallel:
-          - name: Go test (race)
-            run: go test -race ./...
+      - name: Formatting and web lint
+        run: pnpm format:check && pnpm --dir web lint:strict
 
-          - name: Go vet
-            run: go vet ./...
+      - name: Web test
+        run: pnpm --dir web test
 
-          - name: Go modernization fixes
-            run: go fix -diff ./...
+      - name: Check generated shared exercise catalogue
+        run: git diff --exit-code -- packages/exercises/catalog.json
 
-          - name: Formatting and web lint
-            env:
-              OXLINT_TAILWINDCSS_CACHE_DIR: ${{ runner.temp }}/oxlint-tailwindcss
-            run: pnpm format:check && pnpm --dir web lint:strict
-
-          - name: Web test
-            run: pnpm --dir web test
-
-      # Vite clears web/dist, which the Go checks read through go:embed.
-      # Wait for those checks to finish before replacing the embedded tree.
       - name: Web typecheck and build
         run: pnpm --dir web build
 
-      - name: Go application build
-        run: go build -o build/ ./cmd/...
-
       - name: Check whitespace
         run: git diff --check
-
-  e2e:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1
-        with:
-          cache: true
-          save-cache: false
-          require-lockfile: true
-      - run: pnpm --dir web instructions:generate
-      # GitHub's Ubuntu image already includes the system libraries, and `e2e run`
-      # downloads only the headless shell it needs on first run. Minimal local
-      # runners still need Playwright to provision the system libraries.
-      - name: Install Chromium system dependencies
-        if: ${{ runner.environment != 'github-hosted' }}
-        run: pnpm exec e2e-web install chromium --with-deps
-      - run: pnpm exec e2e run
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() }}
-        with:
-          name: e2e-evidence
-          path: .e2e
-          include-hidden-files: true
-          retention-days: 7

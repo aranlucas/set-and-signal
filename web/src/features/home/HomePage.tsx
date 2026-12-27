@@ -1,5 +1,4 @@
-import { handleAction } from "@/shared/lib/action";
-import type { Routine } from "@/shared/lib/types";
+import type { AppState, Routine } from "@/shared/lib/types";
 import { PlannedSessions } from "@/features/workout/PlannedSessions";
 import { useState } from "react";
 import { Outlet, useNavigate } from "@tanstack/react-router";
@@ -38,6 +37,7 @@ import BodySignals from "./BodySignals";
 import { NativeSelect, NativeSelectOption } from "@/shared/ui/native-select";
 import { sessionProgress } from "@/domain/training/schedule";
 import { weeklySummary, volumeTrend } from "./training-summary";
+import { handleAction } from "@/shared/lib/action";
 
 export default function Home() {
   const { t } = useTranslation();
@@ -45,7 +45,6 @@ export default function Home() {
   const state = useStore((store) => store.appState);
   const user = useStore((store) => store.user);
   const firstName = user?.name.trim().split(/\s+/)[0];
-  const metadata = useExerciseMetadataLabels();
   const today = todayISO();
   const todaySessions = sessionProgress(state, today);
   const routine = todaySessions.find((session) => !session.completed)?.routine ?? null;
@@ -120,13 +119,14 @@ export default function Home() {
             : t("workout.startWorkout", "Start workout")}
         </Button>
       </div>
-      <DashboardMetrics summary={summary} />
+      <DashboardMetrics summary={summary} state={state} />
       <div className="dashboard-columns">
         <div className="dashboard-primary">
           <WorkoutSpotlight
-            activeRoutine={activeRoutine}
+            state={state}
             routine={routine}
             finishedToday={finishedToday}
+            activeRoutine={activeRoutine}
             start={start}
             viewRoutine={viewRoutine}
           />
@@ -179,81 +179,16 @@ export default function Home() {
               </div>
             </section>
           )}
-          <section className="dashboard-panel">
-            <TrainingWeek today={today} />
-            {activeRoutine && (
-              <>
-                <div className="panel-heading exercise-preview-heading">
-                  <h2>{t("dashboard.sessionExercises", "In your session")}</h2>
-                  <span>
-                    {t("dashboard.exerciseTotal", "{{total}} exercises", {
-                      total: activeRoutine.ex.length,
-                    })}
-                  </span>
-                </div>
-                <div>
-                  {activeRoutine.ex.slice(0, 3).map((exercise) => {
-                    const data = exerciseMetadata(exercise.id);
-
-                    return (
-                      <Button
-                        variant="plain"
-                        type="button"
-                        className="exercise-preview-row"
-                        key={exercise.id}
-                        onClick={viewRoutine}
-                      >
-                        <span className="exercise-preview-icon">
-                          <Dumbbell size={23} />
-                        </span>
-                        <span className="exercise-preview-name">
-                          <strong>{data?.n || exercise.id}</strong>
-                          <small>{data?.bp ? metadata.bodyPart(data.bp) : ""}</small>
-                        </span>
-                        <span className="exercise-preview-sets">
-                          {exercise.sets} ×{" "}
-                          {exercise.mode === "time"
-                            ? `${exercise.sec ?? 30}s`
-                            : exercise.min
-                              ? `${exercise.min}m`
-                              : (exercise.reps ?? 8)}
-                        </span>
-                        <ChevronRight size={15} />
-                      </Button>
-                    );
-                  })}
-                </div>
-                <Button
-                  variant="plain"
-                  type="button"
-                  className="panel-link preview-link"
-                  onClick={viewRoutine}
-                >
-                  {t("dashboard.viewFullWorkout", "View full workout")}
-                  <ArrowRight size={14} />
-                </Button>
-              </>
-            )}
-            {!activeRoutine && (
-              <div className="week-empty">
-                <CalendarDays size={22} />
-                <p>{t("dashboard.planDay", "Select a day to plan your next session.")}</p>
-                <Button
-                  variant="plain"
-                  type="button"
-                  className="panel-link"
-                  onClick={() => handleAction(navigate({ to: "/plan" }))}
-                >
-                  {t("dashboard.editSchedule", "Edit weekly schedule")}
-                  <ArrowRight size={14} />
-                </Button>
-              </div>
-            )}
-          </section>
+          <TrainingWeek
+            state={state}
+            today={today}
+            activeRoutine={activeRoutine}
+            viewRoutine={viewRoutine}
+          />
         </div>
         <div className="dashboard-secondary">
-          <VolumePanel today={today} sessions={summary.sessions} />
-          <RecentActivity start={start} sessions={summary.sessions} />
+          <WeeklyVolume state={state} summary={summary} today={today} />
+          <RecentActivity state={state} start={start} summary={summary} />
           {latest && (
             <Button
               variant="plain"
@@ -276,7 +211,7 @@ export default function Home() {
           )}
         </div>
       </div>
-      <QuickActions />
+      <QuickActions state={state} />
       <BodySignals />
       {user && (
         <Button
@@ -305,14 +240,14 @@ function ChartIcon() {
   );
 }
 
-type DashboardMetricsProps = {
+interface DashboardMetricsProps {
   summary: ReturnType<typeof weeklySummary>;
-};
+  state: AppState;
+}
 
-function DashboardMetrics({ summary }: DashboardMetricsProps) {
+function DashboardMetrics({ summary, state }: DashboardMetricsProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const state = useStore((store) => store.appState);
 
   const planned = Object.values(state.week).reduce(
     (total, sessions) => total + (sessions?.length ?? 0),
@@ -411,23 +346,25 @@ function DashboardMetrics({ summary }: DashboardMetricsProps) {
   );
 }
 
-type WorkoutSpotlightProps = {
-  activeRoutine: Routine | null;
+interface WorkoutSpotlightProps {
+  state: AppState;
   routine: Routine | null;
   finishedToday: boolean;
+  activeRoutine: Routine | null;
   start: () => void;
   viewRoutine: () => void;
-};
+}
 
 function WorkoutSpotlight({
-  activeRoutine,
+  state,
   routine,
   finishedToday,
+  activeRoutine,
   start,
   viewRoutine,
 }: WorkoutSpotlightProps) {
   const { t } = useTranslation();
-  const state = useStore((store) => store.appState);
+
   const muscles = useMuscleLabels();
   const targetMuscles = rankOf(loadOfRoutine(activeRoutine)).worked.slice(0, 3);
   const minutes = estimateRoutineMinutes(activeRoutine, state.restSec);
@@ -511,14 +448,18 @@ function WorkoutSpotlight({
   );
 }
 
-type TrainingWeekProps = {
+interface TrainingWeekProps {
+  state: AppState;
   today: string;
-};
+  activeRoutine: Routine | null;
+  viewRoutine: () => void;
+}
 
-function TrainingWeek({ today }: TrainingWeekProps) {
+function TrainingWeek({ state, today, activeRoutine, viewRoutine }: TrainingWeekProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const state = useStore((store) => store.appState);
+
+  const metadata = useExerciseMetadataLabels();
   const [weekOffset, setWeekOffset] = useState(0);
   const monday = new Date(today + "T12:00:00");
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) + weekOffset * 7);
@@ -531,7 +472,7 @@ function TrainingWeek({ today }: TrainingWeekProps) {
   });
 
   return (
-    <>
+    <section className="dashboard-panel">
       <div className="panel-heading">
         <h2>{t("dashboard.trainingWeek", "Your training week")}</h2>
         <div className="week-navigation">
@@ -640,18 +581,87 @@ function TrainingWeek({ today }: TrainingWeekProps) {
           );
         })}
       </div>
-    </>
+      {activeRoutine && (
+        <>
+          <div className="panel-heading exercise-preview-heading">
+            <h2>{t("dashboard.sessionExercises", "In your session")}</h2>
+            <span>
+              {t("dashboard.exerciseTotal", "{{total}} exercises", {
+                total: activeRoutine.ex.length,
+              })}
+            </span>
+          </div>
+          <div>
+            {activeRoutine.ex.slice(0, 3).map((exercise) => {
+              const data = exerciseMetadata(exercise.id);
+
+              return (
+                <Button
+                  variant="plain"
+                  type="button"
+                  className="exercise-preview-row"
+                  key={exercise.id}
+                  onClick={viewRoutine}
+                >
+                  <span className="exercise-preview-icon">
+                    <Dumbbell size={23} />
+                  </span>
+                  <span className="exercise-preview-name">
+                    <strong>{data?.n || exercise.id}</strong>
+                    <small>{data?.bp ? metadata.bodyPart(data.bp) : ""}</small>
+                  </span>
+                  <span className="exercise-preview-sets">
+                    {exercise.sets} ×{" "}
+                    {exercise.mode === "time"
+                      ? `${exercise.sec ?? 30}s`
+                      : exercise.min
+                        ? `${exercise.min}m`
+                        : (exercise.reps ?? 8)}
+                  </span>
+                  <ChevronRight size={15} />
+                </Button>
+              );
+            })}
+          </div>
+          <Button
+            variant="plain"
+            type="button"
+            className="panel-link preview-link"
+            onClick={viewRoutine}
+          >
+            {t("dashboard.viewFullWorkout", "View full workout")}
+            <ArrowRight size={14} />
+          </Button>
+        </>
+      )}
+      {!activeRoutine && (
+        <div className="week-empty">
+          <CalendarDays size={22} />
+          <p>{t("dashboard.planDay", "Select a day to plan your next session.")}</p>
+          <Button
+            variant="plain"
+            type="button"
+            className="panel-link"
+            onClick={() => handleAction(navigate({ to: "/plan" }))}
+          >
+            {t("dashboard.editSchedule", "Edit weekly schedule")}
+            <ArrowRight size={14} />
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }
 
-type VolumePanelProps = {
+interface WeeklyVolumeProps {
+  state: AppState;
+  summary: ReturnType<typeof weeklySummary>;
   today: string;
-  sessions: number;
-};
+}
 
-function VolumePanel({ today, sessions }: VolumePanelProps) {
+function WeeklyVolume({ state, summary, today }: WeeklyVolumeProps) {
   const { t } = useTranslation();
-  const state = useStore((store) => store.appState);
+
   const [chartWeeks, setChartWeeks] = useState(6);
   const trend = volumeTrend(state.workouts, today, chartWeeks);
   const maxVolume = Math.max(1, ...trend.map((week) => week.volume));
@@ -715,7 +725,7 @@ function VolumePanel({ today, sessions }: VolumePanelProps) {
           ))}
         </div>
       </figure>
-      {sessions === 0 && (
+      {summary.sessions === 0 && (
         <p className="chart-empty-note">
           {t(
             "dashboard.chartEmpty",
@@ -727,15 +737,15 @@ function VolumePanel({ today, sessions }: VolumePanelProps) {
   );
 }
 
-type RecentActivityProps = {
+interface RecentActivityProps {
+  state: AppState;
   start: () => void;
-  sessions: number;
-};
+  summary: ReturnType<typeof weeklySummary>;
+}
 
-function RecentActivity({ start, sessions }: RecentActivityProps) {
+function RecentActivity({ state, start, summary }: RecentActivityProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const state = useStore((store) => store.appState);
 
   const recent = state.workouts
     .toSorted((a, b) => b.d.localeCompare(a.d) || b.start - a.start)
@@ -804,11 +814,11 @@ function RecentActivity({ start, sessions }: RecentActivityProps) {
         <Activity size={24} />
         <p>
           <strong>
-            {sessions
+            {summary.sessions
               ? t(
                   "dashboard.sessionsLogged",
                   "Sessions logged this week: {{total}}. Keep your rhythm.",
-                  { total: sessions },
+                  { total: summary.sessions },
                 )
               : t("dashboard.freshStart", "A fresh week. A new opportunity.")}
           </strong>
@@ -819,10 +829,14 @@ function RecentActivity({ start, sessions }: RecentActivityProps) {
   );
 }
 
-function QuickActions() {
+interface QuickActionsProps {
+  state: AppState;
+}
+
+function QuickActions({ state }: QuickActionsProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const state = useStore((store) => store.appState);
+
   const weight = lastBW(state);
 
   return (

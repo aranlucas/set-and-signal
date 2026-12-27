@@ -1,23 +1,22 @@
 import { todayISO, uid } from "@/shared/lib/format";
-import {
-  getSetWeight,
-  buildSets,
-  bestWeightFor,
-  workoutVolume,
-  isWarmup,
-} from "@/domain/training/history";
+import { buildSets, bestWeightFor, workoutVolume, isWarmup } from "@/domain/training/history";
 import { beep } from "@/shared/lib/sound";
 import { useWorkoutTimer } from "@/features/workout/useWorkoutTimer";
 import { is1RMRecord } from "@/domain/training/onerm";
 import {
   nextPrescription,
   applyPrescription,
-  syncSourceRoutineWeights,
+  applyWorkoutProgression,
 } from "@/domain/training/progression";
 import { EXIDX } from "@/domain/exercises/exercises";
 import { exerciseMuscleSnapshot } from "@/domain/exercises/muscles";
 import type { ActiveEntry, Id, Workout, WorkoutEntry } from "@/shared/lib/types";
-import { useStore } from "@/app/store/useStore";
+import {
+  getAppState,
+  getSetWeight,
+  getSoundSettings,
+  updateAppState,
+} from "@/features/exercises/sheet-shared";
 
 type EstimatedRecordsValue = {
   id: Id;
@@ -32,7 +31,7 @@ export function beginWorkout(
   bodyweight: number | null,
   freestyleName: string,
 ): void {
-  const state = useStore.getState().appState;
+  const state = getAppState();
 
   if (state.active) {
     return;
@@ -59,7 +58,7 @@ export function beginWorkout(
     };
   });
 
-  useStore.getState().update((draft) => {
+  updateAppState((draft) => {
     draft.active = {
       id: uid(),
       d: todayISO(),
@@ -91,7 +90,7 @@ export interface FinishSummaryPayload {
 }
 
 export function completeWorkout(): FinishSummaryPayload | null {
-  const state = useStore.getState().appState;
+  const state = getAppState();
   const activeWorkout = state.active;
 
   if (!activeWorkout) {
@@ -164,9 +163,11 @@ export function completeWorkout(): FinishSummaryPayload | null {
   }
 
   workout.vol = workoutVolume(workout);
-  // Progression reads the whole history, which is slow through a draft.
-  const history = { ...state, workouts: [...state.workouts, workout] };
-  useStore.getState().update((draft) => {
+  // Progression scans the whole history but only replaces top-level fields, so it runs on
+  // a shallow copy: reading every past set through a draft is many times slower.
+  const progressed = { ...state, workouts: [...state.workouts, workout] };
+  applyWorkoutProgression(progressed, workout);
+  updateAppState((draft) => {
     for (const entry of workout.entries) {
       const maxWeight = entry.sets.reduce(
         (max, set) => (set.done && !isWarmup(set) ? Math.max(max, getSetWeight(set)) : max),
@@ -182,28 +183,19 @@ export function completeWorkout(): FinishSummaryPayload | null {
       }
     }
 
-    draft.workouts.push(workout);
+    draft.workouts = progressed.workouts;
+    draft.routines = progressed.routines;
 
-    if (workout.routineId && !workout.sessionPlan) {
-      const routineIndex = draft.routines.findIndex(
-        (candidate) => candidate.id === workout.routineId,
-      );
-
-      if (routineIndex >= 0) {
-        draft.routines[routineIndex] = syncSourceRoutineWeights(
-          history,
-          state.routines[routineIndex],
-          workout.entries.map((entry) => entry.id),
-        );
-      }
+    if (progressed.fivefoldNext) {
+      draft.fivefoldNext = progressed.fivefoldNext;
     }
 
     draft.active = null;
   });
   useWorkoutTimer.getState().stopRest();
-  beep(useStore.getState().appState.sound, 880, 0.15);
-  beep(useStore.getState().appState.sound, 1100, 0.15, 0.18);
-  beep(useStore.getState().appState.sound, 1320, 0.3, 0.36);
+  beep(getSoundSettings(), 880, 0.15);
+  beep(getSoundSettings(), 1100, 0.15, 0.18);
+  beep(getSoundSettings(), 1320, 0.3, 0.36);
 
   return {
     workout,

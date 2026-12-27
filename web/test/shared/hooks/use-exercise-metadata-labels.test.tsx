@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
 import { BODYPARTS, EXDB } from "@/domain/exercises/exercises";
-import { CURATED } from "@/domain/training/curated";
+import { CURATED } from "@/features/plan/curated";
 import { i18n, setLang } from "@/i18n/i18n";
 import english from "@/i18n/locales/en/translation";
 import { useExerciseMetadataLabels } from "@/shared/hooks/use-exercise-metadata-labels";
@@ -31,13 +31,12 @@ afterEach(async () => {
 });
 
 describe("exercise metadata labels", () => {
-  it("translates secondary muscles and every custom target body part", async () => {
+  it("translates body-part names used as muscle labels", async () => {
     await setLang("es");
 
     expect(renderLabels("muscle", ["back", "chest", "shoulders", "pectorals"])).toBe(
       "espalda | pecho | hombros | pectorales",
     );
-    expect(renderLabels("muscle", BODYPARTS)).toBe(renderLabels("bodyPart", BODYPARTS));
   });
 
   it("resolves every catalog value through its matching metadata lookup", async () => {
@@ -62,7 +61,7 @@ describe("exercise metadata labels", () => {
         ...EXDB.map((exercise) => exercise.eq),
         ...CURATED.flatMap((plan) => plan.eq),
       ]),
-      muscle: new Set(EXDB.flatMap((exercise) => [exercise.tg, ...exercise.sm])),
+      muscle: new Set([...BODYPARTS, ...EXDB.flatMap((exercise) => [exercise.tg, ...exercise.sm])]),
     };
 
     for (const kind of ["bodyPart", "equipment", "muscle"] as const) {

@@ -22,7 +22,7 @@ Preconditions: Helpers, Launch and Doctor have passed in this shell.
 
    ```sh
    new_person program
-   equal "tools" "$(checked && raw_mcp --header "Authorization: Bearer $(cat "$RUN/data/$WHO.token")" --method tools/list | jq '.result.tools | length')" 19
+   equal "tools" "$(checked && raw_mcp --header "Authorization: Bearer $(cat "$RUN/data/$WHO.token")" --method tools/list | jq '.result.tools | length')" 22
    PLAN='{"routines":[{"id":"push","name":"Push <b>A</b>","ex":[{"id":"0025","sets":2,"reps":8,"weight":50}]}],"week":{"5":[{"routineId":"push"}]}}'
    mcp_call preview_program "$PLAN"; answer_is "preview" '[.revision, .diff.summary]' '[0,"1 routines added, 0 updated, 0 removed, 1 schedule changes"]'
    mcp_call get_routines '{}'; answer_is "nothing saved" '.routines' '[]'

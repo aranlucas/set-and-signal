@@ -51,7 +51,7 @@ export default function Heatmap({ appState, onDay }: HeatmapProps) {
     }
   }, []);
 
-  const { activityByDate, levelForActivity } = dailyActivity(appState.workouts);
+  const { activityByDate, levelForActivity } = activityLevels(appState);
 
   const today = new Date(todayKey + "T12:00:00");
   const end = new Date(today);
@@ -171,10 +171,10 @@ export default function Heatmap({ appState, onDay }: HeatmapProps) {
   );
 }
 
-function dailyActivity(workouts: AppState["workouts"]) {
+function activityLevels(appState: AppState) {
   const activityByDate: Record<string, ActivityByDateValue> = {};
 
-  for (const workout of workouts) {
+  for (const workout of appState.workouts) {
     const activity = (activityByDate[workout.d] = activityByDate[workout.d] || {
       workoutCount: 0,
       volume: 0,

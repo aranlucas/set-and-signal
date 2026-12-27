@@ -22,6 +22,7 @@ import { toast } from "@/shared/lib/toast";
 import type { IconName } from "@/shared/components/icon-names";
 import type { Unit } from "@/shared/lib/types";
 import { cn } from "@/shared/lib/utils";
+import { updateAppState } from "@/features/exercises/sheet-shared";
 import { useStore } from "@/app/store/useStore";
 
 type EXPERIENCEOPTIONSValue = {
@@ -143,7 +144,7 @@ export default function HomeStrengthSetupSheet() {
 
   const finish = ({ unit: selectedUnit, weights }: StartingStrengthFormValues) => {
     const plan = createStartingStrengthPlan(weights);
-    useStore.getState().update((appState) => {
+    updateAppState((appState) => {
       appState.unit = selectedUnit;
       appState.routines.push(...plan.routines);
       appState.week = { ...appState.week, ...plan.week };
@@ -291,7 +292,7 @@ export default function HomeStrengthSetupSheet() {
               </section>
             )}
 
-            {step === 2 && <FirstWeekPreview />}
+            {step === 2 && <FirstWeekReview />}
           </div>
 
           <div className="pt-3">
@@ -325,10 +326,10 @@ export default function HomeStrengthSetupSheet() {
   );
 }
 
-type ExperienceStepProps = {
+interface ExperienceStepProps {
   experience: StrengthExperience;
-  chooseExperience: (value: StrengthExperience) => void;
-};
+  chooseExperience: (nextExperience: StrengthExperience) => void;
+}
 
 function ExperienceStep({ experience, chooseExperience }: ExperienceStepProps) {
   const { t } = useTranslation();
@@ -412,7 +413,7 @@ function ExperienceStep({ experience, chooseExperience }: ExperienceStepProps) {
   );
 }
 
-function FirstWeekPreview() {
+function FirstWeekReview() {
   const { t } = useTranslation();
 
   const firstWeek = [

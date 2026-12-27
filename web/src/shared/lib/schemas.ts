@@ -49,7 +49,7 @@ const unit = v.picklist(["kg", "lb"]);
 
 const mode = v.picklist(["reps", "time", "cardio"]);
 
-const policy = v.picklist(["off", "linear", "greyskull", "double", "time"]);
+const policy = v.picklist(["off", "linear", "greyskull", "double", "time", "fivefold"]);
 
 const weekday = v.picklist(["0", "1", "2", "3", "4", "5", "6"]);
 
@@ -60,6 +60,16 @@ const reminder = v.object({
 });
 
 export const exerciseConfig = v.object({
+  fivefold: v.optional(
+    v.object({
+      unit: v.optional(unit),
+      failures: nonNegativeNumber,
+      bar: positiveNumber,
+      autoProgress: v.boolean(),
+      autoDeload: v.boolean(),
+      lastWorkoutId: v.optional(v.string()),
+    }),
+  ),
   id,
   sets: positiveNumber,
   mode: v.optional(mode),
@@ -96,6 +106,7 @@ export const routine = v.object({
 });
 
 const repsSet = v.object({
+  recordedWeight: v.optional(nonNegativeNumber),
   done: v.boolean(),
   w: finiteNumber,
   r: finiteNumber,
@@ -105,6 +116,7 @@ const repsSet = v.object({
 });
 
 const timeSet = v.object({
+  recordedWeight: v.optional(nonNegativeNumber),
   done: v.boolean(),
   sec: finiteNumber,
   w: finiteNumber,
@@ -173,6 +185,15 @@ const workoutEntry = v.object({
 });
 
 const workout = v.object({
+  progressionApplied: v.optional(v.array(v.string())),
+  garminActivityIds: v.optional(v.array(v.string())),
+  source: v.optional(
+    v.object({
+      provider: v.picklist(["fivefold", "garmin", "set-and-signal"]),
+      id,
+      recordedUnit: unit,
+    }),
+  ),
   id,
   d: isoDate,
   start: finiteNumber,
@@ -224,6 +245,7 @@ const dayPlanEntry = v.union([
 ]);
 
 const appState = v.object({
+  fivefoldNext: v.optional(v.picklist(["A", "B"])),
   unit,
   restSec: finiteNumber,
   sound: v.boolean(),
@@ -264,8 +286,19 @@ const userSchema = v.object({
 
 export const sessionResponse = v.object({ user: v.nullable(userSchema) });
 
+export const authResponse = v.object({ user: userSchema });
+
+export const configResponse = v.object({
+  oidc_providers: v.optional(v.array(v.string())),
+  mcp_url: v.optional(v.string()),
+});
+
 export const pushKeyResponse = v.object({
   key: v.pipe(v.string(), v.minLength(1)),
+});
+
+export const dataResponse = v.object({
+  state: v.optional(v.nullable(appStatePatch)),
 });
 
 const adminLiveInfo = v.object({

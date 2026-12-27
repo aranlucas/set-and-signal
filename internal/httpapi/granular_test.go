@@ -1,15 +1,12 @@
 package httpapi
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"net/http"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/aranlucas/set-and-signal/internal/training"
 )
 
 // post is a thin JSON POST helper for granular routes.
@@ -161,6 +158,7 @@ func TestRoutineDeletePrunesWeekAndDayPlan(t *testing.T) {
 		"dayPlan": map[string]any{
 			"2026-08-24": map[string]any{"sessions": []any{map[string]any{"routineId": "gone"}}},
 			"2026-08-25": map[string]any{"rest": true},
+			"2026-08-26": map[string]any{"sessions": []any{}},
 		},
 	}
 	raw, _ := json.Marshal(seed)
@@ -185,12 +183,16 @@ func TestRoutineDeletePrunesWeekAndDayPlan(t *testing.T) {
 		t.Fatalf("week = %v", week)
 	}
 	dp, _ := st["dayPlan"].(map[string]any)
-	if len(dp) != 1 {
+	if len(dp) != 2 {
 		t.Fatalf("dayPlan = %v", dp)
 	}
 	restEntry, _ := dp["2026-08-25"].(map[string]any)
 	if restEntry["rest"] != true {
 		t.Fatalf("dayPlan = %v", dp)
+	}
+	emptyEntry, _ := dp["2026-08-26"].(map[string]any)
+	if sessions, ok := emptyEntry["sessions"].([]any); !ok || len(sessions) != 0 {
+		t.Fatalf("explicit empty day override changed: %v", dp)
 	}
 }
 
@@ -242,6 +244,8 @@ func TestWeekValidation(t *testing.T) {
 		{"non-numeric key", `{"week":{"mon":[]}}`, "must be one of"},
 		{"numeric value", `{"week":{"1":42}}`, "bad json"},
 		{"overlong value", `{"week":{"1":[{"routineId":"` + strings.Repeat("x", 41) + `"}]}}`, "routineId"},
+		{"bad start", `{"week":{"1":[{"routineId":"p","start":"6pm"}]}}`, "start"},
+		{"overlong label", `{"week":{"1":[{"routineId":"p","label":"` + strings.Repeat("x", 81) + `"}]}}`, "label"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -296,6 +300,8 @@ func TestDayPlanValidation(t *testing.T) {
 		{"missing iso", `{"plan":{"rest":true}}`, "iso"},
 		{"bad plan shape", `{"iso":"2026-08-24","plan":5}`, "bad json"},
 		{"overlong routineId", `{"iso":"2026-08-24","plan":{"sessions":[{"routineId":"` + strings.Repeat("p", 41) + `"}]}}`, "routineId"},
+		{"bad start", `{"iso":"2026-08-24","plan":{"sessions":[{"routineId":"p","start":"6pm"}]}}`, "start"},
+		{"overlong label", `{"iso":"2026-08-24","plan":{"sessions":[{"routineId":"p","label":"` + strings.Repeat("x", 81) + `"}]}}`, "label"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -342,13 +348,11 @@ func TestBodyweightUpsertSortsByDate(t *testing.T) {
 func TestBodyweightDefaultsToTodayAndValidates(t *testing.T) {
 	e := newTestEnv(t)
 
-	// The UTC day can change while the request runs.
-	before := time.Now().UTC().Format("2006-01-02")
+	today := time.Now().UTC().Format("2006-01-02")
 	resp, body := e.post("/api/bodyweight", `{"w":75}`, "cookie")
-	after := time.Now().UTC().Format("2006-01-02")
 	wantOK(t, resp, body)
-	if body["date"] != before && body["date"] != after {
-		t.Fatalf("default date = %v, want %s or %s", body["date"], before, after)
+	if body["date"] != today {
+		t.Fatalf("default date = %v, want %s", body["date"], today)
 	}
 
 	for _, tc := range []struct{ name, body, wantErr string }{
@@ -574,22 +578,5 @@ func TestSetProgramBatch(t *testing.T) {
 	st = e.getState("cookie")
 	if len(st["routines"].([]any)) != 3 {
 		t.Fatalf("after merge = %v", st["routines"])
-	}
-}
-
-func TestDeletingRoutinePreservesEmptyDayOverride(t *testing.T) {
-	st, err := decodeStateDocument(jsontext.Value(`{"dayPlan":{"2026-09-15":{"sessions":[]}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := pruneRoutineFromSchedule(st, "unrelated"); err != nil {
-		t.Fatal(err)
-	}
-	plan, err := training.DecodeDayPlanMap(st["dayPlan"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := plan["2026-09-15"]; !ok {
-		t.Fatal("routine deletion removed explicit empty day")
 	}
 }

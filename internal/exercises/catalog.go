@@ -4,16 +4,15 @@ package exercises
 
 import (
 	"cmp"
-	_ "embed"
 	"encoding/json/v2"
+	catalogdata "github.com/aranlucas/set-and-signal/packages/exercises"
 	"slices"
 	"strings"
 	"sync"
 	"unicode"
 )
 
-//go:embed catalog.json
-var catalogJSON []byte
+var catalogJSON = catalogdata.Catalog
 
 // Exercise is one catalog row (id, name, body part, equipment, target, synergists).
 type Exercise struct {
@@ -39,27 +38,17 @@ var (
 	})
 )
 
+// All returns the full catalog (read-only; do not mutate).
+func All() []Exercise {
+	load()
+	return all
+}
+
 // Lookup returns a catalog exercise by id.
 func Lookup(id string) (Exercise, bool) {
 	load()
 	e, ok := byID[id]
 	return e, ok
-}
-
-// NameOf resolves an exercise id to a display name; customEx entries win over the catalog.
-func NameOf(id string, customEx []Exercise) string {
-	for _, exercise := range customEx {
-		if exercise.ID == id {
-			if exercise.N != "" {
-				return exercise.N
-			}
-			break
-		}
-	}
-	if e, ok := Lookup(id); ok {
-		return e.N
-	}
-	return id
 }
 
 // SearchFilters optionally restrict by body part / equipment.
@@ -199,4 +188,20 @@ func normalizeSearchText(value string) string {
 		prevSpace = false
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// NameOf resolves an exercise id to a display name; customEx entries win over the catalog.
+func NameOf(id string, customEx []Exercise) string {
+	for _, exercise := range customEx {
+		if exercise.ID == id {
+			if exercise.N != "" {
+				return exercise.N
+			}
+			break
+		}
+	}
+	if e, ok := Lookup(id); ok {
+		return e.N
+	}
+	return id
 }

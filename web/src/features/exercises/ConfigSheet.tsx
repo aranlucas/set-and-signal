@@ -16,9 +16,9 @@ import { Segmented } from "@/shared/ui/segmented";
 import { SelectRow } from "@/shared/components/SelectRow";
 import { Row } from "@/shared/components/layout";
 import { Stepper } from "@/shared/components/Stepper";
-import Media from "@/features/exercises/Media";
+import Media from "@/shared/components/Media";
 import Icon from "@/shared/components/Icon";
-import { PlateRow } from "@/features/exercises/PlateRow";
+import { PlateRow } from "@/shared/components/PlateRow";
 import {
   policyFor as progressionPolicyFor,
   defaultIncrement,
@@ -34,7 +34,7 @@ import type {
   SheetClose,
   Unit,
 } from "@/shared/lib/types";
-import { toCatalogExercise, type SheetEx } from "@/domain/exercises/exercise-view";
+import { toCatalogExercise, type SheetEx } from "@/features/exercises/sheet-shared";
 import { createExerciseConfigFormSchema } from "@/shared/lib/form-schemas";
 
 type ProgressionFieldsProps = {
@@ -69,7 +69,7 @@ type ConfigOptionsProps = {
   unit: Unit;
 };
 
-type ConfigRangeHelpProps = { config: ExConfig; mode: Mode; bodyweight: boolean };
+type ConfigRangeHelpProps = { config: ExConfig };
 
 type ExConfigSheetProps = {
   exercise: SheetEx;
@@ -446,15 +446,10 @@ function ConfigOptions({
   );
 }
 
-function ConfigRangeHelp({ config, mode, bodyweight }: ConfigRangeHelpProps) {
+function ConfigRangeHelp({ config }: ConfigRangeHelpProps) {
   const { t } = useTranslation();
 
-  if (
-    mode !== "reps" ||
-    !bodyweight ||
-    (config.weight ?? 0) > 0 ||
-    !(config.repsMax && config.repsMax > 0)
-  ) {
+  if (!(config.repsMax && config.repsMax > 0)) {
     return null;
   }
 
@@ -484,11 +479,9 @@ export function ExConfigSheet({
   const barbell = isBarbellEq(exercise);
   const barWeight = barWeightFor(appState.unit, appState.plates);
 
-  const initialConfig = initialExerciseConfig(exercise, existing, barWeight);
-
   const { control, getValues, handleSubmit, reset } = useForm<ExConfig>({
     defaultValues: {
-      ...initialConfig,
+      ...initialExerciseConfig(exercise.id, existing, barbell, barWeight),
       id: exercise.id,
     },
     resolver: valibotResolver(createExerciseConfigFormSchema(t)),
@@ -521,7 +514,70 @@ export function ExConfigSheet({
 
   const saveConfig = async (submittedConfig: ExConfig) => {
     await close();
-    onSave(configForSave({ submittedConfig, id: exercise.id, mode, bodyweight, perSide, routine }));
+    const sets = Math.max(1, Math.round(submittedConfig.sets) || (cardio ? 1 : 3));
+    const progression = progressionOverrides(submittedConfig);
+
+    const flags: Partial<ExConfig> = {};
+
+    if (bodyweight !== isBodyweightEq(exercise.id)) {
+      flags.bodyweight = bodyweight;
+    }
+
+    if (cardio) {
+      onSave({
+        id: exercise.id,
+        sets,
+        min: Math.max(1, Math.round(submittedConfig.min ?? 0) || 20),
+        speed: Math.max(0, submittedConfig.speed || 8),
+      });
+    } else if (mode === "time") {
+      onSave({
+        id: exercise.id,
+        sets,
+        mode: "time",
+        sec: Math.max(1, Math.round(submittedConfig.sec ?? 0) || 45),
+        weight: Math.max(0, submittedConfig.weight || 0),
+        ...flags,
+        ...progression,
+      });
+    } else {
+      const typedReps = Math.max(1, Math.round(submittedConfig.reps ?? 0) || 10);
+      const reps = perSide ? Math.ceil(typedReps / 2) * 2 : typedReps;
+
+      const savedConfig: ExConfig = {
+        id: exercise.id,
+        sets,
+        mode: "reps",
+        reps,
+        weight: Math.max(0, submittedConfig.weight || 0),
+        ...flags,
+        ...progression,
+      };
+
+      if (perSide) {
+        savedConfig.side = true;
+      }
+
+      if (
+        progressionPolicyFor({ ...submittedConfig, id: exercise.id }, routine, "reps") === "double"
+      ) {
+        savedConfig.repsMin = Math.min(
+          reps,
+          Math.max(1, Math.round(submittedConfig.repsMin ?? 0) || Math.max(1, reps - 2)),
+        );
+      }
+
+      if (
+        bodyweight &&
+        !(savedConfig.weight && savedConfig.weight > 0) &&
+        submittedConfig.repsMax &&
+        submittedConfig.repsMax > 0
+      ) {
+        savedConfig.repsMax = Math.max(reps, Math.round(submittedConfig.repsMax));
+      }
+
+      onSave(savedConfig);
+    }
   };
 
   const customExercise = isCustomExercise(exercise) ? exercise : null;
@@ -566,7 +622,9 @@ export function ExConfigSheet({
         setConfig={setConfig}
         unit={appState.unit}
       />
-      <ConfigRangeHelp config={config} mode={mode} bodyweight={bodyweight} />
+      {mode === "reps" && bodyweight && !(config.weight && config.weight > 0) && (
+        <ConfigRangeHelp config={config} />
+      )}
       <ProgressionFields
         exercise={exercise}
         mode={mode}
@@ -575,53 +633,64 @@ export function ExConfigSheet({
         routine={routine}
         unit={appState.unit}
       />
-      <Field>
-        <Button type="submit" variant="default">
-          {existing
-            ? t("workout.completion.save", "Save")
-            : t("exercise.addRoutine", "Add to routine")}
-        </Button>
-        {customExercise && (
-          <Button
-            type="button"
-            onClick={() => handleAction(close().then(() => openCustom(customExercise)))}
-          >
-            <Icon name="pencil" />
-            {t("customExercise.editDeleteExercise", "Edit or delete this exercise")}
-          </Button>
-        )}
-        {onDelete && (
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={() => handleAction(close().then(() => onDelete()))}
-          >
-            {t("customExercise.removeRoutine", "Remove from routine")}
-          </Button>
-        )}
-      </Field>
+      <ConfigActions
+        existing={existing}
+        customExercise={customExercise}
+        close={close}
+        openCustom={openCustom}
+        onDelete={onDelete}
+      />
     </form>
   );
 }
 
-type ConfigForSaveOptions = {
-  submittedConfig: ExConfig;
-  id: string;
-  mode: Mode;
-  bodyweight: boolean;
-  perSide: boolean;
-  routine: ExConfigSheetProps["routine"];
-};
+interface ConfigActionsProps {
+  existing: ExConfig | null;
+  customExercise: (CustomEx & { custom?: boolean; desc?: string }) | null;
+  close: SheetClose;
+  openCustom: (exercise: CustomEx) => void;
+  onDelete: (() => void) | null | undefined;
+}
 
-function configForSave({
-  submittedConfig,
-  id,
-  mode,
-  bodyweight,
-  perSide,
-  routine,
-}: ConfigForSaveOptions): ExConfig {
-  const sets = Math.max(1, Math.round(submittedConfig.sets) || (mode === "cardio" ? 1 : 3));
+function ConfigActions({
+  existing,
+  customExercise,
+  close,
+  openCustom,
+  onDelete,
+}: ConfigActionsProps) {
+  const { t } = useTranslation();
+
+  return (
+    <Field>
+      <Button type="submit" variant="default">
+        {existing
+          ? t("workout.completion.save", "Save")
+          : t("exercise.addRoutine", "Add to routine")}
+      </Button>
+      {customExercise && (
+        <Button
+          type="button"
+          onClick={() => handleAction(close().then(() => openCustom(customExercise)))}
+        >
+          <Icon name="pencil" />
+          {t("customExercise.editDeleteExercise", "Edit or delete this exercise")}
+        </Button>
+      )}
+      {onDelete && (
+        <Button
+          type="button"
+          variant="destructive"
+          onClick={() => handleAction(close().then(() => onDelete()))}
+        >
+          {t("customExercise.removeRoutine", "Remove from routine")}
+        </Button>
+      )}
+    </Field>
+  );
+}
+
+function progressionOverrides(submittedConfig: ExConfig) {
   const progression: Partial<ExConfig> = {};
 
   if (submittedConfig.prog) {
@@ -632,81 +701,20 @@ function configForSave({
     progression.inc = submittedConfig.inc;
   }
 
-  const flags: Partial<ExConfig> = {};
-
-  if (bodyweight !== isBodyweightEq(id)) {
-    flags.bodyweight = bodyweight;
-  }
-
-  if (mode === "cardio") {
-    return {
-      id,
-      sets,
-      min: Math.max(1, Math.round(submittedConfig.min ?? 0) || 20),
-      speed: Math.max(0, submittedConfig.speed || 8),
-    };
-  } else if (mode === "time") {
-    return {
-      id,
-      sets,
-      mode: "time",
-      sec: Math.max(1, Math.round(submittedConfig.sec ?? 0) || 45),
-      weight: Math.max(0, submittedConfig.weight || 0),
-      ...flags,
-      ...progression,
-    };
-  }
-
-  const typedReps = Math.max(1, Math.round(submittedConfig.reps ?? 0) || 10);
-  const reps = perSide ? Math.ceil(typedReps / 2) * 2 : typedReps;
-
-  const savedConfig: ExConfig = {
-    id,
-    sets,
-    mode: "reps",
-    reps,
-    weight: Math.max(0, submittedConfig.weight || 0),
-    ...flags,
-    ...progression,
-  };
-
-  if (perSide) {
-    savedConfig.side = true;
-  }
-
-  if (progressionPolicyFor({ ...submittedConfig, id }, routine, "reps") === "double") {
-    savedConfig.repsMin = Math.min(
-      reps,
-      Math.max(1, Math.round(submittedConfig.repsMin ?? 0) || Math.max(1, reps - 2)),
-    );
-  }
-
-  if (
-    bodyweight &&
-    !(savedConfig.weight && savedConfig.weight > 0) &&
-    submittedConfig.repsMax &&
-    submittedConfig.repsMax > 0
-  ) {
-    savedConfig.repsMax = Math.max(reps, Math.round(submittedConfig.repsMax));
-  }
-
-  return savedConfig;
+  return progression;
 }
 
 function initialExerciseConfig(
-  exercise: SheetEx,
-  existing: ExConfigSheetProps["existing"],
+  id: string,
+  existing: ExConfig | null,
+  barbell: boolean,
   barWeight: number,
-) {
+): Omit<ExConfig, "id"> {
   if (!existing) {
-    return defaultConfig(exercise.id, undefined, barWeight);
+    return defaultConfig(id, undefined, barWeight);
   }
 
-  if (
-    isBarbellEq(exercise) &&
-    !isBw({ ...existing, id: exercise.id }) &&
-    !(existing.weight && existing.weight > 0)
-  ) {
+  if (barbell && !isBw({ ...existing, id }) && !(existing.weight && existing.weight > 0)) {
     return { ...existing, weight: barWeight };
   }
 
