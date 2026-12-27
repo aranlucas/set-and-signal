@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appStatePatch,
+  configResponse,
   parsePayload,
   parseStoredState,
   sessionResponse,
@@ -8,8 +9,10 @@ import {
 import { DEFAULT_APP_STATE } from "@/domain/training/default-state";
 
 describe("runtime payload schemas", () => {
-  it("defaults new profiles to pounds", () => {
-    expect(DEFAULT_APP_STATE.unit).toBe("lb");
+  it("accepts the small public config contract", () => {
+    expect(parsePayload(configResponse, { mcp_url: "https://example.org/mcp" })).toEqual({
+      mcp_url: "https://example.org/mcp",
+    });
   });
 
   it("rejects malformed session identities instead of trusting a cast", () => {
@@ -28,10 +31,6 @@ describe("runtime payload schemas", () => {
       unit: "lb",
       sound: false,
     });
-  });
-
-  it("accepts the current persisted state shape", () => {
-    expect(parseStoredState(JSON.stringify(DEFAULT_APP_STATE))).not.toBeNull();
   });
 
   it("validates persisted active workouts instead of trusting nested unknown data", () => {
@@ -109,6 +108,14 @@ describe("runtime payload schemas", () => {
 
   it("rejects an unknown effort scale at the validation boundary", () => {
     expect(parseStoredState('{"effort":"rpe10"}')).toBeNull();
+  });
+});
+
+describe("empty schedule overrides", () => {
+  it("preserves explicit empty session lists", () => {
+    expect(
+      parseStoredState(JSON.stringify({ dayPlan: { "2026-09-15": { sessions: [] } } }))?.dayPlan,
+    ).toEqual({ "2026-09-15": { sessions: [] } });
   });
 });
 

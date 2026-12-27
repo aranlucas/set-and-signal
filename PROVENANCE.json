@@ -1,0 +1,20 @@
+{
+  "base": {
+    "repository": "https://github.com/aranlucas/set-and-signal",
+    "commit": "18bf58097836fd27f7ff855e2dcafbd764fa9607",
+    "syncedThrough": "a9b26ae108a2d3b4552c781f5e2987795e240d88"
+  },
+  "imports": [
+    {
+      "repository": "https://github.com/sidequest-labs/stronglifts",
+      "commit": "77449215428276153d3a63f410224d2794d185c5",
+      "path": "apps/android",
+      "product": "Fivefold",
+      "license": "0BSD",
+      "reviewedThrough": "2dd6b4329d5f9b7c32a283f0d67cfc6a1bc994c4"
+    }
+  ],
+  "method": "Selected source and tests from Unified, without imported Git histories or build artifacts. Garmin MCP remains a separate service.",
+  "unifiedRepository": "https://github.com/aranlucas/set-and-signal-unified",
+  "unifiedCommit": "1a02acd71048fee2ffd966c8d35c78e0e6155584"
+}

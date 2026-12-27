@@ -224,7 +224,6 @@ function UserDetail({ id, close }: UserDetailProps) {
 }
 
 function AdminContent() {
-  const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useStore((state) => state.user);
   const [detailUserId, setDetailUserId] = useState<string | null>(null);
@@ -292,10 +291,10 @@ function AdminContent() {
         </div>
       )}
 
-      <UserMetrics
+      <AdminMetrics
         loaded={!!users}
-        total={userList.length}
-        live={liveUsers.length}
+        userList={userList}
+        liveUsers={liveUsers}
         activeCount={activeCount}
         disabledCount={disabledCount}
       />
@@ -332,58 +331,7 @@ function AdminContent() {
       <h4 className="mt-5.5 mb-2 px-1 text-sm font-normal tracking-tight text-foreground/60">
         Users
       </h4>
-      <Grid columns={{ default: 1, lg: 2 }} gap="xs">
-        {userList.map((userRecord) => (
-          <Button
-            variant="row"
-            type="button"
-            key={userRecord.id}
-            className="flex min-h-15 w-full items-center text-left"
-            onClick={() => openUser(userRecord.id)}
-          >
-            <div className={cn("min-w-0 flex-1", userRecord.disabled && "opacity-50")}>
-              <div className="text-base leading-tight tracking-tight">
-                {userRecord.live && (
-                  <Icon name="dot" className="mr-1.5 inline-block text-xs text-success" />
-                )}
-                {userRecord.name}{" "}
-                {userRecord.admin && (
-                  <span className="ml-1 inline-flex items-center gap-1 rounded-sm bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
-                    admin
-                  </span>
-                )}
-                {userRecord.disabled && (
-                  <span className="ml-1 inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-destructive">
-                    off
-                  </span>
-                )}
-              </div>
-              <div className="mt-0.5 text-sm text-foreground/60">
-                {userRecord.live
-                  ? "training now · " + userRecord.live.name
-                  : userRecord.workouts +
-                    " workouts" +
-                    (userRecord.lastWorkout
-                      ? " · last " + fmtDate(t, userRecord.lastWorkout)
-                      : "") +
-                    " · synced " +
-                    formatRelativeTime(userRecord.lastSync)}
-              </div>
-            </div>
-            {userRecord.hasPush && (
-              <span title="push enabled">
-                <Icon name="bell" className="text-base text-muted-foreground" />
-              </span>
-            )}
-            <Icon name="chevronRight" className="flex-none text-base text-foreground" />
-          </Button>
-        ))}
-        {users && userList.length === 0 && (
-          <div className="px-5 py-11 text-center text-base leading-normal text-foreground/60">
-            No users yet.
-          </div>
-        )}
-      </Grid>
+      <UserDirectory userList={userList} openUser={openUser} loaded={!!users} />
       <Sheet
         open={detailUserId !== null}
         onOpenChange={(open) => {
@@ -411,33 +359,102 @@ function AdminContent() {
   );
 }
 
+interface UserDirectoryProps {
+  userList: AdminUser[];
+  openUser: (id: string) => void;
+  loaded: boolean;
+}
+
+function UserDirectory({ userList, openUser, loaded }: UserDirectoryProps) {
+  const { t } = useTranslation();
+
+  return (
+    <Grid columns={{ default: 1, lg: 2 }} gap="xs">
+      {userList.map((userRecord) => (
+        <Button
+          variant="row"
+          type="button"
+          key={userRecord.id}
+          className="flex min-h-15 w-full items-center text-left"
+          onClick={() => openUser(userRecord.id)}
+        >
+          <div className={cn("min-w-0 flex-1", userRecord.disabled && "opacity-50")}>
+            <div className="text-base leading-tight tracking-tight">
+              {userRecord.live && (
+                <Icon name="dot" className="mr-1.5 inline-block text-xs text-success" />
+              )}
+              {userRecord.name}{" "}
+              {userRecord.admin && (
+                <span className="ml-1 inline-flex items-center gap-1 rounded-sm bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+                  admin
+                </span>
+              )}
+              {userRecord.disabled && (
+                <span className="ml-1 inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-destructive">
+                  off
+                </span>
+              )}
+            </div>
+            <div className="mt-0.5 text-sm text-foreground/60">
+              {userRecord.live
+                ? "training now · " + userRecord.live.name
+                : userRecord.workouts +
+                  " workouts" +
+                  (userRecord.lastWorkout ? " · last " + fmtDate(t, userRecord.lastWorkout) : "") +
+                  " · synced " +
+                  formatRelativeTime(userRecord.lastSync)}
+            </div>
+          </div>
+          {userRecord.hasPush && (
+            <span title="push enabled">
+              <Icon name="bell" className="text-base text-muted-foreground" />
+            </span>
+          )}
+          <Icon name="chevronRight" className="flex-none text-base text-foreground" />
+        </Button>
+      ))}
+      {loaded && userList.length === 0 && (
+        <div className="px-5 py-11 text-center text-base leading-normal text-foreground/60">
+          No users yet.
+        </div>
+      )}
+    </Grid>
+  );
+}
+
 export default function Admin() {
   return <AdminContent />;
 }
 
-type UserMetricsProps = {
+interface AdminMetricsProps {
   loaded: boolean;
-  total: number;
-  live: number;
+  userList: AdminUser[];
+  liveUsers: Array<LiveUser>;
   activeCount: number;
   disabledCount: number;
-};
+}
 
-function UserMetrics({ loaded, total, live, activeCount, disabledCount }: UserMetricsProps) {
+function AdminMetrics({
+  loaded,
+  userList,
+  liveUsers,
+  activeCount,
+  disabledCount,
+}: AdminMetricsProps) {
   return (
     <Grid columns={{ default: 2, lg: 4 }} className="mb-3">
       <MetricCard>
         <div className="flex items-center gap-1.5 text-sm text-foreground/60">Users</div>
         <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight">
-          {loaded ? total : "—"}
+          {loaded ? userList.length : "—"}
         </div>
       </MetricCard>
       <MetricCard>
         <div className="flex items-center gap-1.5 text-sm text-foreground/60">Training now</div>
         <div
-          className={`mt-1 text-3xl leading-tight font-semibold tracking-tight ${live > 0 ? "text-primary" : ""}`}
+          className={`mt-1 text-3xl leading-tight font-semibold tracking-tight ${liveUsers.length > 0 ? "text-primary" : ""}`}
         >
-          {loaded ? live : "—"}
+          {loaded ? liveUsers.length : "—"}
         </div>
       </MetricCard>
       <MetricCard>

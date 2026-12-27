@@ -37,6 +37,7 @@ const WEEKDAY_BY_KEY = new Map<string, Weekday>(
   } satisfies Record<string, Weekday>),
 );
 
+/** What parsePlan hands back: a validated bundle plus the counts the confirm screen shows. */
 export interface ParsedPlan {
   name: string;
   routines: PlanBundleRoutine[];
@@ -48,6 +49,7 @@ export interface ParsedPlan {
   scheduledDays: number;
 }
 
+// Keep only the meaningful config fields, so the file stays small and readable.
 function cleanEx(exercise: ExConfig): ExConfig {
   const cleanedConfig: ExConfig = { id: exercise.id, sets: exercise.sets };
   const mode = modeOf(exercise);
@@ -118,6 +120,7 @@ function cleanEx(exercise: ExConfig): ExConfig {
   return cleanedConfig;
 }
 
+/** Build the shareable bundle: every routine, the week schedule, referenced customs. */
 export function buildPlanBundle(
   appState: Pick<AppState, "routines" | "customEx" | "week">,
   name?: string | null,
@@ -162,6 +165,28 @@ export function buildPlanBundle(
   };
 }
 
+// The API accepts only HH:MM and 80-character labels, so a session keeps its place in the
+// plan but loses a start time or the end of a label that the API would reject.
+function cleanSession({ routineId, start, label }: DaySession): DaySession {
+  const session: DaySession = { routineId };
+  const time = start?.trim().padStart(5, "0");
+
+  const text = Array.from(label?.trim() ?? "")
+    .slice(0, 80)
+    .join("")
+    .trim();
+
+  if (time && /^([01]\d|2[0-3]):[0-5]\d$/u.test(time)) {
+    session.start = time;
+  }
+
+  if (text) {
+    session.label = text;
+  }
+
+  return session;
+}
+
 /**
  * Validate + normalise an imported file. Throws with a friendly message if it isn't one.
  *
@@ -200,15 +225,25 @@ export function parsePlan(raw: string | PlanBundle): ParsedPlan {
     }),
   }));
 
+  const week: ParsedPlan["week"] = {};
+
+  for (const weekday of WEEK_ORDER) {
+    const sessions = planData.week[weekday];
+
+    if (sessions) {
+      week[weekday] = sessions.map(cleanSession);
+    }
+  }
+
   return {
     name: planData.name.trim(),
     routines,
-    week: planData.week,
+    week,
     customEx,
     dropped,
     routineCount: routines.length,
     exerciseCount: routines.reduce((n, r) => n + r.ex.length, 0),
-    scheduledDays: WEEK_ORDER.filter((weekday) => planData.week[weekday]?.length).length,
+    scheduledDays: WEEK_ORDER.filter((weekday) => week[weekday]?.length).length,
   };
 }
 
@@ -280,6 +315,7 @@ export function mergePlan(
     }
 
     for (const [d, sessions] of Object.entries(bundle.week || {})) {
+      // bundle weeks are plain JSON keyed by weekday digits
       const weekday = WEEKDAY_BY_KEY.get(d);
 
       if (weekday !== undefined) {

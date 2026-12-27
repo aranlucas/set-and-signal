@@ -10,7 +10,7 @@ import { useStore } from "@/app/store/useStore";
 import { exOr } from "@/domain/exercises/exercises";
 import { uid, weekdayFromNumber } from "@/shared/lib/format";
 import { supersetUnits, cleanupSg, exLine } from "@/domain/training/history";
-import { Thumb } from "@/features/exercises/Media";
+import { Thumb } from "@/shared/components/Media";
 import { GlyphPicker } from "@/features/exercises/GlyphSheet";
 import { ExercisePicker } from "@/features/exercises/ExercisePickerSheet";
 import { ExConfigSheet } from "@/features/exercises/ConfigSheet";
@@ -19,14 +19,14 @@ import Icon from "@/shared/components/Icon";
 import { SpaceBetween } from "@/shared/components/SpaceBetween";
 import { glyphOf } from "@/domain/exercises/glyphs";
 import { Button } from "@/shared/ui/button";
-import ConfirmDialog from "@/shared/components/ConfirmDialog";
+import { DeleteConfirmation, type Confirmation } from "@/shared/components/DeleteConfirmation";
 import { Input } from "@/shared/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { SelectRow } from "@/shared/components/SelectRow";
 import { POLICIES_FOR } from "@/domain/training/progression";
 import BodyMap from "@/shared/components/BodyMap";
 import type { AppState, CustomEx, ExConfig, Routine, SheetClose } from "@/shared/lib/types";
-import type { SheetEx } from "@/domain/exercises/exercise-view";
+import type { SheetEx } from "@/features/exercises/sheet-shared";
 import type { IconName } from "@/shared/components/Icon";
 import { loadOfRoutine, rankOf } from "@/domain/exercises/muscles";
 import { removeCustomExercise } from "@/features/exercises/custom-delete";
@@ -57,8 +57,6 @@ type EditSheet =
       onDone?: (exercise: SheetEx | null) => void;
       prefillName?: string;
     };
-
-type Confirmation = { title: string; message: string; onConfirm: () => void };
 
 export default function RoutineEdit() {
   const { t } = useTranslation();
@@ -173,11 +171,11 @@ export default function RoutineEdit() {
             {...register("name")}
             onBlur={() => handleAction(handleSubmit(saveName)())}
             onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                !event.nativeEvent.isComposing &&
-                event.nativeEvent.keyCode !== 229
-              ) {
+              if (event.nativeEvent.isComposing) {
+                return;
+              }
+
+              if (event.key === "Enter") {
                 event.preventDefault();
                 event.currentTarget.blur();
               }
@@ -288,7 +286,49 @@ export default function RoutineEdit() {
                 { routine: routine.name },
               ),
               onConfirm: () => {
-                update((draft) => removeRoutineFromPlan(draft, id));
+                update((s) => {
+                  s.routines = s.routines.filter((x) => x.id !== id);
+
+                  for (const weekdayKey of Object.keys(s.week)) {
+                    const weekday = weekdayFromNumber(Number(weekdayKey));
+
+                    if (weekday == null) {
+                      continue;
+                    }
+
+                    const sessions = s.week[weekday];
+
+                    if (!sessions?.length) {
+                      continue;
+                    }
+
+                    const next = sessions.filter((session) => session.routineId !== id);
+
+                    if (next.length) {
+                      s.week[weekday] = next;
+                    } else {
+                      delete s.week[weekday];
+                    }
+                  }
+
+                  for (const k of Object.keys(s.dayPlan)) {
+                    const entry = s.dayPlan[k];
+
+                    if (!entry || entry.rest || !entry.sessions?.length) {
+                      continue;
+                    }
+
+                    const next = (entry.sessions ?? []).filter(
+                      (session) => session.routineId !== id,
+                    );
+
+                    if (!next.length) {
+                      delete s.dayPlan[k];
+                    } else {
+                      s.dayPlan[k] = { sessions: next };
+                    }
+                  }
+                });
                 void nav({ to: "/plan" }).catch(console.error);
               },
             })
@@ -303,21 +343,7 @@ export default function RoutineEdit() {
         closeSheet={closeSheet}
         setConfirmation={setConfirmation}
       />
-      {confirmation && (
-        <ConfirmDialog
-          open
-          danger
-          title={confirmation.title}
-          description={confirmation.message}
-          confirmLabel={t("common.delete", "Delete")}
-          onConfirm={confirmation.onConfirm}
-          onOpenChange={(open) => {
-            if (!open) {
-              setConfirmation(null);
-            }
-          }}
-        />
-      )}
+      <DeleteConfirmation confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </div>
   );
 }
@@ -575,46 +601,4 @@ function RoutineSheet({ sheet, setSheet, closeSheet, setConfirmation }: RoutineS
       </SheetContent>
     </Sheet>
   );
-}
-
-function removeRoutineFromPlan(s: AppState, id: string) {
-  s.routines = s.routines.filter((x) => x.id !== id);
-
-  for (const weekdayKey of Object.keys(s.week)) {
-    const weekday = weekdayFromNumber(Number(weekdayKey));
-
-    if (weekday == null) {
-      continue;
-    }
-
-    const sessions = s.week[weekday];
-
-    if (!sessions?.length) {
-      continue;
-    }
-
-    const next = sessions.filter((session) => session.routineId !== id);
-
-    if (next.length) {
-      s.week[weekday] = next;
-    } else {
-      delete s.week[weekday];
-    }
-  }
-
-  for (const k of Object.keys(s.dayPlan)) {
-    const entry = s.dayPlan[k];
-
-    if (!entry || entry.rest || !entry.sessions?.length) {
-      continue;
-    }
-
-    const next = (entry.sessions ?? []).filter((session) => session.routineId !== id);
-
-    if (!next.length) {
-      delete s.dayPlan[k];
-    } else {
-      s.dayPlan[k] = { sessions: next };
-    }
-  }
 }

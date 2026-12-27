@@ -19,13 +19,11 @@ import Icon from "@/shared/components/Icon";
 import { SpaceBetween } from "@/shared/components/SpaceBetween";
 import { DEFAULT_GLYPH, glyphOf } from "@/domain/exercises/glyphs";
 import type { ExConfig, Id, SheetClose } from "@/shared/lib/types";
-import { useStore } from "@/app/store/useStore";
-import { getErrorMessage } from "@/shared/lib/errors";
+import { getAppState, getErrorMessage, updateAppState } from "@/features/exercises/sheet-shared";
 
 type AiPlanProps = { close: SheetClose };
 
-const nameOf = (id: Id) =>
-  EXIDX[id]?.n || useStore.getState().appState.customEx.find((x) => x.id === id)?.n || id;
+const nameOf = (id: Id) => EXIDX[id]?.n || getAppState().customEx.find((x) => x.id === id)?.n || id;
 
 const targetStr = (cur: ExConfig | undefined, g: AiPlanEntry): string => {
   const parts: string[] = [];
@@ -44,7 +42,7 @@ const targetStr = (cur: ExConfig | undefined, g: AiPlanEntry): string => {
     const w = g.weight ?? cur?.weight;
 
     if (!cur?.bodyweight && w) {
-      parts.push("@ " + fmtNum(w) + " " + useStore.getState().appState.unit);
+      parts.push("@ " + fmtNum(w) + " " + getAppState().unit);
     }
   } else if (sets) {
     parts.push(sets + "×" + (g.reps ?? cur?.reps ?? 10));
@@ -69,7 +67,7 @@ export function AiPlan({ close }: AiPlanProps) {
         );
       }
 
-      const routine = effectiveRoutine(useStore.getState().appState, todayISO());
+      const routine = effectiveRoutine(getAppState(), todayISO());
 
       if (!routine) {
         throw new Error(
@@ -79,7 +77,7 @@ export function AiPlan({ close }: AiPlanProps) {
 
       return apiParsed("/api/ai/next-workout", aiPlanResponse, {
         method: "POST",
-        body: JSON.stringify({ digest: buildDigest(useStore.getState().appState, routine) }),
+        body: JSON.stringify({ digest: buildDigest(getAppState(), routine) }),
       });
     },
   });
@@ -91,7 +89,7 @@ export function AiPlan({ close }: AiPlanProps) {
       return;
     }
 
-    useStore.getState().update((appState) => {
+    updateAppState((appState) => {
       const routine = effectiveRoutine(appState, todayISO());
 
       if (!routine) {
@@ -181,7 +179,7 @@ export function AiPlan({ close }: AiPlanProps) {
           </SpaceBetween>
           <SpaceBetween size="xs">
             {res.suggestion.entries.map((g) => {
-              const cur = effectiveRoutine(useStore.getState().appState, todayISO())?.ex.find(
+              const cur = effectiveRoutine(getAppState(), todayISO())?.ex.find(
                 (x) => x.id === g.id,
               );
 

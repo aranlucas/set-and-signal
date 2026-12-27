@@ -1,4 +1,4 @@
-import { handleAction } from "@/shared/lib/action";
+import type { AppState, FormulaId, Unit } from "@/shared/lib/types";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
@@ -26,7 +26,6 @@ import {
 } from "@/domain/training/plates";
 import { warmupSets } from "@/domain/training/warmup";
 import { fmtNum, fmtPlate } from "@/shared/lib/format";
-import type { FormulaId, Unit } from "@/shared/lib/types";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -42,6 +41,7 @@ import {
   normalizeToolWeight,
   trainingLoads,
 } from "@/features/tools/tools";
+import { handleAction } from "@/shared/lib/action";
 
 type ToolNumberFieldProps = {
   value: number;
@@ -154,6 +154,8 @@ export default function ToolsPage() {
   const appState = useStore((state) => state.appState);
   const update = useStore((state) => state.update);
   const unit = appState.unit;
+  const [warmupWeight, setWarmupWeight] = useState(100);
+  const warmup = useMemo(() => warmupSets(warmupWeight, unit), [unit, warmupWeight]);
 
   const changeUnit = (nextUnit: Unit) => {
     if (nextUnit === unit) {
@@ -197,26 +199,74 @@ export default function ToolsPage() {
       </header>
 
       <div className="grid items-start gap-4 lg:grid-cols-5">
-        <PlateCalculator unit={unit} />
+        <PlateCalculator unit={unit} update={update} />
 
-        <WarmupBuilder unit={unit} />
+        <ToolCard className="lg:col-span-2">
+          <ToolHeading
+            icon={<Sparkles className="size-5" />}
+            title={t("tools.warmupTitle", "Warm-up builder")}
+            description={t("tools.warmupDescription", "A simple ramp into your working sets.")}
+          />
+          <Label htmlFor="tools-warmup-weight" tone="muted" className="mb-2">
+            {t("tools.workingWeight", "Working weight")}
+          </Label>
+          <div className="relative">
+            <ToolNumberField
+              id="tools-warmup-weight"
+              min={0}
+              step={unit === "lb" ? 5 : 2.5}
+              value={warmupWeight}
+              onChange={setWarmupWeight}
+              variant="numeric"
+              data-suffix=""
+              className="h-12"
+            />
+            <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm font-medium text-muted-foreground">
+              {unit}
+            </span>
+          </div>
+          <div className="mt-4 overflow-hidden rounded-lg border border-border">
+            {warmup.length > 0 ? (
+              warmup.map((set, index) => (
+                <div
+                  key={set.w}
+                  className="flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-0"
+                >
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-xs font-bold text-primary">
+                    {Math.round((set.w / warmupWeight) * 100)}%
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm font-medium">
+                    {t("tools.warmupSet", "Warm-up set")} {index + 1}
+                  </span>
+                  <span className="text-sm font-semibold tabular-nums">
+                    {fmtNum(set.w)} {unit} × {set.r}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p className="px-3 py-4 text-sm leading-snug text-muted-foreground">
+                {t("tools.warmupEmpty", "This weight is light enough to start without a ramp.")}
+              </p>
+            )}
+          </div>
+        </ToolCard>
 
-        <OneRepMaxCalculator unit={unit} />
+        <MaxEstimateTool unit={unit} />
       </div>
 
-      <RestTimerCard />
+      <RestTimerTool />
     </div>
   );
 }
 
-type PlateCalculatorProps = {
+interface PlateCalculatorProps {
   unit: Unit;
-};
+  update: (mutate: (draft: AppState) => void, push?: boolean) => void;
+}
 
-function PlateCalculator({ unit }: PlateCalculatorProps) {
+function PlateCalculator({ unit, update }: PlateCalculatorProps) {
   const { t } = useTranslation();
   const appState = useStore((state) => state.appState);
-  const update = useStore((state) => state.update);
 
   const setup = useMemo(() => {
     const saved = effectivePlateSetup(unit, appState.plates);
@@ -247,7 +297,7 @@ function PlateCalculator({ unit }: PlateCalculatorProps) {
     });
   };
 
-  const available = new Set(setup.avail);
+  const availablePlates = new Set(setup.avail);
 
   return (
     <ToolCard className="lg:col-span-3 lg:row-span-2">
@@ -310,7 +360,7 @@ function PlateCalculator({ unit }: PlateCalculatorProps) {
         </div>
         <div className="flex flex-wrap gap-2">
           {COMMON_PLATES[unit].map((plate) => {
-            const active = available.has(plate);
+            const active = availablePlates.has(plate);
 
             return (
               <Button
@@ -415,170 +465,9 @@ function PlateCalculator({ unit }: PlateCalculatorProps) {
   );
 }
 
-type WarmupBuilderProps = {
-  unit: Unit;
-};
-
-function WarmupBuilder({ unit }: WarmupBuilderProps) {
+function RestTimerTool() {
   const { t } = useTranslation();
-  const [warmupWeight, setWarmupWeight] = useState(100);
-  const warmup = useMemo(() => warmupSets(warmupWeight, unit), [unit, warmupWeight]);
 
-  return (
-    <ToolCard className="lg:col-span-2">
-      <ToolHeading
-        icon={<Sparkles className="size-5" />}
-        title={t("tools.warmupTitle", "Warm-up builder")}
-        description={t("tools.warmupDescription", "A simple ramp into your working sets.")}
-      />
-      <Label htmlFor="tools-warmup-weight" tone="muted" className="mb-2">
-        {t("tools.workingWeight", "Working weight")}
-      </Label>
-      <div className="relative">
-        <ToolNumberField
-          id="tools-warmup-weight"
-          min={0}
-          step={unit === "lb" ? 5 : 2.5}
-          value={warmupWeight}
-          onChange={setWarmupWeight}
-          variant="numeric"
-          data-suffix=""
-          className="h-12"
-        />
-        <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm font-medium text-muted-foreground">
-          {unit}
-        </span>
-      </div>
-      <div className="mt-4 overflow-hidden rounded-lg border border-border">
-        {warmup.length > 0 ? (
-          warmup.map((set, index) => (
-            <div
-              key={set.w}
-              className="flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-0"
-            >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-xs font-bold text-primary">
-                {Math.round((set.w / warmupWeight) * 100)}%
-              </span>
-              <span className="min-w-0 flex-1 text-sm font-medium">
-                {t("tools.warmupSet", "Warm-up set")} {index + 1}
-              </span>
-              <span className="text-sm font-semibold tabular-nums">
-                {fmtNum(set.w)} {unit} × {set.r}
-              </span>
-            </div>
-          ))
-        ) : (
-          <p className="px-3 py-4 text-sm leading-snug text-muted-foreground">
-            {t("tools.warmupEmpty", "This weight is light enough to start without a ramp.")}
-          </p>
-        )}
-      </div>
-    </ToolCard>
-  );
-}
-
-type OneRepMaxCalculatorProps = {
-  unit: Unit;
-};
-
-function OneRepMaxCalculator({ unit }: OneRepMaxCalculatorProps) {
-  const { t } = useTranslation();
-  const [oneRmWeight, setOneRmWeight] = useState(100);
-  const [oneRmReps, setOneRmReps] = useState(5);
-  const [formula, setFormula] = useState<FormulaId>("epley");
-  const oneRm = estimate1RM(oneRmWeight, oneRmReps, formula);
-  const loadTargets = oneRm === null ? [] : trainingLoads(oneRm, unit);
-
-  return (
-    <ToolCard className="lg:col-span-2">
-      <ToolHeading
-        icon={<Dumbbell className="size-5" />}
-        title={t("tools.oneRmTitle", "Estimated 1RM")}
-        description={t("tools.oneRmDescription", "Turn a hard set into a useful training max.")}
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <Label htmlFor="tools-onerm-weight" tone="muted" className="mb-2">
-            {t("tools.setWeight", "Set weight")}
-          </Label>
-          <ToolNumberField
-            id="tools-onerm-weight"
-            min={0}
-            step={unit === "lb" ? 5 : 2.5}
-            value={oneRmWeight}
-            onChange={setOneRmWeight}
-            variant="numeric"
-            className="h-12"
-          />
-        </div>
-        <div>
-          <Label htmlFor="tools-onerm-reps" tone="muted" className="mb-2">
-            {t("tools.reps", "Reps")}
-          </Label>
-          <ToolNumberField
-            id="tools-onerm-reps"
-            min={1}
-            max={REP_CAP}
-            integer
-            value={oneRmReps}
-            onChange={(reps) => setOneRmReps(normalizeToolReps(reps))}
-            variant="numeric"
-            className="h-12"
-          />
-        </div>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {FORMULA_IDS.map((formulaId) => (
-          <Button
-            key={formulaId}
-            type="button"
-            variant="toggle"
-            onClick={() => setFormula(formulaId)}
-            aria-pressed={formula === formulaId}
-            className="min-h-10"
-          >
-            {formulaLabel(formulaId, t)}
-          </Button>
-        ))}
-      </div>
-      <div className="mt-4 flex items-end justify-between gap-3 rounded-lg bg-muted p-3">
-        <div>
-          <p className="text-xs text-muted-foreground">
-            {t("tools.yourEstimate", "Your estimate")}
-          </p>
-          <p className="mt-0.5 text-3xl font-bold tracking-tight tabular-nums">
-            {oneRm === null ? "—" : `${fmtNum(oneRm)} ${unit}`}
-          </p>
-        </div>
-        {oneRm !== null && <Check className="mb-1 size-5 text-success" />}
-      </div>
-      {oneRm !== null ? (
-        <div className="mt-4">
-          <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t("tools.trainingTargets", "Training targets")}
-          </p>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-            {loadTargets.map(({ pct, weight }) => (
-              <div key={pct} className="rounded-md bg-muted px-1 py-2 text-center">
-                <div className="text-xs text-muted-foreground">{pct}%</div>
-                <div className="mt-0.5 text-xs font-semibold tabular-nums">{fmtNum(weight)}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <p className="mt-3 text-xs text-muted-foreground">
-          {t("tools.oneRmCap", "Use 1–{{maxReps}} reps for a reliable estimate.", {
-            maxReps: REP_CAP,
-          })}
-        </p>
-      )}
-    </ToolCard>
-  );
-}
-
-function RestTimerCard() {
-  const { t } = useTranslation();
   const timer = useWorkoutTimer((state) => state.timer);
   const startRest = useWorkoutTimer((state) => state.startRest);
   const stopRest = useWorkoutTimer((state) => state.stopRest);
@@ -685,6 +574,107 @@ function RestTimerCard() {
             {t("tools.timerHint", "Adjust the countdown from here or use the floating timer.")}
           </span>
         </div>
+      )}
+    </ToolCard>
+  );
+}
+
+interface MaxEstimateToolProps {
+  unit: Unit;
+}
+
+function MaxEstimateTool({ unit }: MaxEstimateToolProps) {
+  const { t } = useTranslation();
+
+  const [oneRmWeight, setOneRmWeight] = useState(100);
+  const [oneRmReps, setOneRmReps] = useState(5);
+  const [formula, setFormula] = useState<FormulaId>("epley");
+  const oneRm = estimate1RM(oneRmWeight, oneRmReps, formula);
+  const loadTargets = oneRm === null ? [] : trainingLoads(oneRm, unit);
+
+  return (
+    <ToolCard className="lg:col-span-2">
+      <ToolHeading
+        icon={<Dumbbell className="size-5" />}
+        title={t("tools.oneRmTitle", "Estimated 1RM")}
+        description={t("tools.oneRmDescription", "Turn a hard set into a useful training max.")}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <Label htmlFor="tools-onerm-weight" tone="muted" className="mb-2">
+            {t("tools.setWeight", "Set weight")}
+          </Label>
+          <ToolNumberField
+            id="tools-onerm-weight"
+            min={0}
+            step={unit === "lb" ? 5 : 2.5}
+            value={oneRmWeight}
+            onChange={setOneRmWeight}
+            variant="numeric"
+            className="h-12"
+          />
+        </div>
+        <div>
+          <Label htmlFor="tools-onerm-reps" tone="muted" className="mb-2">
+            {t("tools.reps", "Reps")}
+          </Label>
+          <ToolNumberField
+            id="tools-onerm-reps"
+            min={1}
+            max={REP_CAP}
+            integer
+            value={oneRmReps}
+            onChange={(reps) => setOneRmReps(normalizeToolReps(reps))}
+            variant="numeric"
+            className="h-12"
+          />
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {FORMULA_IDS.map((formulaId) => (
+          <Button
+            key={formulaId}
+            type="button"
+            variant="toggle"
+            onClick={() => setFormula(formulaId)}
+            aria-pressed={formula === formulaId}
+            className="min-h-10"
+          >
+            {formulaLabel(formulaId, t)}
+          </Button>
+        ))}
+      </div>
+      <div className="mt-4 flex items-end justify-between gap-3 rounded-lg bg-muted p-3">
+        <div>
+          <p className="text-xs text-muted-foreground">
+            {t("tools.yourEstimate", "Your estimate")}
+          </p>
+          <p className="mt-0.5 text-3xl font-bold tracking-tight tabular-nums">
+            {oneRm === null ? "—" : `${fmtNum(oneRm)} ${unit}`}
+          </p>
+        </div>
+        {oneRm !== null && <Check className="mb-1 size-5 text-success" />}
+      </div>
+      {oneRm !== null ? (
+        <div className="mt-4">
+          <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            {t("tools.trainingTargets", "Training targets")}
+          </p>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+            {loadTargets.map(({ pct, weight }) => (
+              <div key={pct} className="rounded-md bg-muted px-1 py-2 text-center">
+                <div className="text-xs text-muted-foreground">{pct}%</div>
+                <div className="mt-0.5 text-xs font-semibold tabular-nums">{fmtNum(weight)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-muted-foreground">
+          {t("tools.oneRmCap", "Use 1–{{maxReps}} reps for a reliable estimate.", {
+            maxReps: REP_CAP,
+          })}
+        </p>
       )}
     </ToolCard>
   );

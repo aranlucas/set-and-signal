@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+
 	"slices"
 	"strings"
 	"testing"
@@ -139,7 +140,7 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 		}
 	}
 	if !slices.IsSorted(orderedNames) {
-		t.Errorf("tools/list is out of order: %v", orderedNames)
+		t.Errorf("tools/list names are not sorted: %v", orderedNames)
 	}
 	for _, name := range []string{"search_exercises", "get_today", "get_training_digest", "get_routines", "preview_program", "get_bodyweight", "get_history", "get_workouts", "next_workout_suggestion", "get_strength_progress", "get_muscle_balance", "get_next_progression", "get_session_prescription"} {
 		annotations, _ := toolByName[name]["annotations"].(map[string]any)
@@ -164,6 +165,17 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 	}
 	if toolByName["next_workout_suggestion"]["annotations"].(map[string]any)["openWorldHint"] != true {
 		t.Errorf("next_workout_suggestion should advertise openWorldHint=true")
+	}
+	setSchema := toolByName["set_program"]["inputSchema"].(map[string]any)
+	setProperties := setSchema["properties"].(map[string]any)
+	expectedRevision := setProperties["expectedRevision"].(map[string]any)
+	if description, _ := expectedRevision["description"].(string); description == "" {
+		t.Errorf("set_program expectedRevision is missing its description: %v", expectedRevision)
+	}
+	workoutSchema := toolByName["log_workout"]["inputSchema"].(map[string]any)
+	workoutProperties := workoutSchema["properties"].(map[string]any)
+	if description, _ := workoutProperties["workout"].(map[string]any)["description"].(string); description == "" {
+		t.Errorf("log_workout input is missing its description: %v", workoutProperties["workout"])
 	}
 	for _, want := range []string{
 		"search_exercises", "get_today", "get_training_digest",
@@ -219,10 +231,10 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &searchOut); err != nil {
 		t.Fatalf("search payload: %v %q", err, text)
 	}
-	if !slices.ContainsFunc(searchOut.Exercises, func(row map[string]any) bool {
-		return row["id"] == "0025" && row["n"] == "barbell bench press"
+	if !slices.ContainsFunc(searchOut.Exercises, func(exercise map[string]any) bool {
+		return exercise["id"] == "0025" && exercise["n"] == "barbell bench press"
 	}) {
-		t.Fatalf("expected barbell bench press among the hits, got %v", searchOut.Exercises)
+		t.Fatalf("barbell bench press missing from hits: %v", searchOut.Exercises)
 	}
 
 	// Typed SDK validation rejects unknown fields as a recoverable tool error.
@@ -379,6 +391,14 @@ func TestMCPProgramPreviewGuardAndAnalytics(t *testing.T) {
 	stale := call(t, 3, "set_program", map[string]any{"routines": program["routines"], "expectedRevision": revision})
 	if stale["isError"] != true {
 		t.Fatalf("stale set_program should be recoverable isError: %v", stale)
+	}
+	content, _ := stale["content"].([]any)
+	if len(content) != 1 {
+		t.Fatalf("stale set_program missing conflict details: %v", stale)
+	}
+	message, _ := content[0].(map[string]any)["text"].(string)
+	if !strings.Contains(message, "training data revision conflict") {
+		t.Fatalf("stale set_program returned the wrong error: %q", message)
 	}
 
 	strength := call(t, 4, "get_strength_progress", map[string]any{"exerciseId": "barbell-bench-press"})

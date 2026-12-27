@@ -15,7 +15,7 @@ sum_build() {
       if (info.isDirectory()) continue;
       if (!info.isFile()) process.exit(1);
       console.log(JSON.stringify(name), crypto.hash("sha256", fs.readFileSync(name)));
-    }' web/dist web/src web/convex web/public cmd internal)
+    }' web/dist web/src web/convex web/public cmd internal packages/training/src packages/exercises)
 }
 unused_port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
 run_portless() { clean_env "$COPY/node_modules/.bin/portless" "$@"; }
@@ -48,7 +48,7 @@ launch() {
   printf '%s,%s,%s' "$site_port" "${CONVEX##*:}" "$PROXY_PORT" > "$RUN/ports" || return 1
   serve_convex "$site_port" "$secret" > "$EVIDENCE/convex.log" 2>&1 & pid=$!
   answers "$CONVEX/instance_name" $pid && ps -ww -o command= -p "$(lsof -nP -t -iTCP:"${CONVEX##*:}" -sTCP:LISTEN)" | grep -qF "$RUN/convex/" || return 1
-  { convex_cli env set AUTH_ISSUER "$URL" && convex_cli env set AUTH_JWKS "$(clean_env DATA_DIR="$RUN/data" "$RUN/convex-key")" && convex_cli dev --once; } > "$EVIDENCE/convex-push.log" 2>&1 || return 1
+  { convex_cli env set AUTH_ISSUER "$URL" && convex_cli env set AUTH_JWKS "$(clean_env DATA_DIR="$RUN/data" "$RUN/convex-key")" && convex_cli dev --once --codegen disable; } > "$EVIDENCE/convex-push.log" 2>&1 || return 1
   serve_api > "$EVIDENCE/api.log" 2>&1 & pid=$!
   answers "$URL/api/health" $pid && run_portless doctor > "$EVIDENCE/proxy-start.txt" && grep -qF "PID file points to the responding proxy" "$EVIDENCE/proxy-start.txt"
 }

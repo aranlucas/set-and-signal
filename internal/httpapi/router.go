@@ -2,21 +2,24 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
 	"sync"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/aranlucas/set-and-signal/internal/ai"
 	"github.com/aranlucas/set-and-signal/internal/auth"
 	"github.com/aranlucas/set-and-signal/internal/config"
 	"github.com/aranlucas/set-and-signal/internal/convex"
+	"github.com/aranlucas/set-and-signal/internal/garmin"
 	"github.com/aranlucas/set-and-signal/internal/oauth"
 	"github.com/aranlucas/set-and-signal/internal/presence"
 	"github.com/aranlucas/set-and-signal/internal/push"
 	"github.com/aranlucas/set-and-signal/internal/store"
-	"github.com/go-chi/chi/v5"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // Server carries every dependency the handlers need.
@@ -29,6 +32,7 @@ type Server struct {
 	Presence *presence.Presence
 	AI       *ai.Client
 	OAuth    *oauth.Server
+	Garmin   *garmin.Service
 
 	mcpOnce sync.Once
 	mcpSrv  *mcp.Server
@@ -37,19 +41,32 @@ type Server struct {
 // Router builds the chi mux with the exact upstream route table
 // (server.js lines 379–855).
 func Router(s *Server) http.Handler {
-	r := chi.NewRouter()
-	r.Use(s.resolveCaller)
+	mux := chi.NewRouter()
+	r := mux.With(s.resolveCaller)
+	native := mux.With(s.requireBearer)
+	shared := mux.With(s.resolveAppCaller)
 
 	r.Get("/api/health", s.health)
 	r.Get("/api/config", s.config)
 	r.Get("/api/me", s.me)
-	r.Get("/api/convex/token", s.convexToken)
+	shared.Get("/api/convex/token", s.convexToken)
 	r.Get("/api/convex/jwks", s.convexJWKS)
 
 	r.Post("/api/logout", s.logout)
 	r.Post("/api/logout/all", s.logoutAll)
 
 	r.Get("/api/data", s.getData)
+	native.Get("/api/native/me", s.nativeIdentity)
+	r.Post("/api/workout/import", s.importWorkout)
+	native.Post("/api/workout/finalize", s.finalizeWorkout)
+	shared.Get("/api/garmin/status", s.garminStatus)
+	shared.Post("/api/garmin/connect", s.garminConnect)
+	r.Get("/api/garmin/callback", s.garminCallback)
+	shared.Post("/api/garmin/disconnect", s.garminDisconnect)
+	shared.Get("/api/garmin/day", s.garminDay)
+	shared.Get("/api/garmin/recovery", s.garminRecovery)
+	shared.Get("/api/garmin/activity", s.garminActivity)
+	shared.Post("/api/garmin/workout", s.garminPublish)
 
 	r.Post("/api/routine", s.postRoutine)
 	r.Post("/api/routines", s.postRoutines)
@@ -83,15 +100,15 @@ func Router(s *Server) http.Handler {
 	// MCP over streamable HTTP: POST/GET/DELETE are dispatched inside the
 	// SDK handler; bearer-token auth is enforced before it.
 	mcpH := mcpCORS(s.mcpHandler())
-	r.Method(http.MethodOptions, "/mcp", mcpH)
-	r.Method(http.MethodPost, "/mcp", mcpH)
-	r.Method(http.MethodGet, "/mcp", mcpH)
-	r.Method(http.MethodDelete, "/mcp", mcpH)
+	mux.Method(http.MethodOptions, "/mcp", mcpH)
+	mux.Method(http.MethodPost, "/mcp", mcpH)
+	mux.Method(http.MethodGet, "/mcp", mcpH)
+	mux.Method(http.MethodDelete, "/mcp", mcpH)
 
 	notFound := func(w http.ResponseWriter, _ *http.Request) { writeErr(w, http.StatusNotFound, "not found") }
-	r.NotFound(notFound)
-	r.MethodNotAllowed(notFound)
-	return r
+	mux.NotFound(notFound)
+	mux.MethodNotAllowed(notFound)
+	return mux
 }
 
 // ---------- caller resolution ----------
@@ -115,14 +132,39 @@ func callerOf(r *http.Request) *caller {
 // request context; handlers pick their guard (session / any / admin).
 func (s *Server) resolveCaller(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/mcp" {
-			next.ServeHTTP(w, r)
-			return
-		}
 		if c := s.resolve(r); c != nil {
 			r = r.WithContext(context.WithValue(r.Context(), callerKey{}, c))
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// Android and web share Convex and Garmin routes. A supplied Authorization
+// header is authoritative even when a browser session cookie is also present.
+func (s *Server) resolveAppCaller(next http.Handler) http.Handler {
+	bearer := s.requireBearer(next)
+	web := s.resolveCaller(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Authorization")) != 0 {
+			bearer.ServeHTTP(w, r)
+			return
+		}
+		web.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requireBearer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c := s.resolveBearer(r); c != nil {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
+			return
+		}
+		challenge := "Bearer"
+		if s.OAuth != nil {
+			challenge += fmt.Sprintf(` resource_metadata=%q, scope=%q`, s.OAuth.ResourceMetadataURL(), oauth.ScopeRead)
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
+		unauthorized(w)
 	})
 }
 
@@ -135,6 +177,13 @@ func (s *Server) resolve(r *http.Request) *caller {
 				return &caller{user: u, viaCookie: true}
 			}
 		}
+	}
+	return s.resolveBearer(r)
+}
+
+func (s *Server) resolveBearer(r *http.Request) *caller {
+	if len(r.Header.Values("Authorization")) != 1 {
+		return nil
 	}
 	if secret := bearerToken(r); secret != "" && s.OAuth != nil {
 		if ti, err := s.OAuth.VerifyBearer(r.Context(), secret); err == nil && ti != nil {

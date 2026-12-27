@@ -1,4 +1,4 @@
-import { handleAction } from "@/shared/lib/action";
+import type { AppState, SheetClose } from "@/shared/lib/types";
 import { useTranslation } from "react-i18next";
 import { useStore } from "@/app/store/useStore";
 import { fmtDate } from "@/shared/lib/format";
@@ -6,11 +6,12 @@ import { effortOf } from "@/domain/training/history";
 import { toast } from "@/shared/lib/toast";
 import { mergeImport, newWorkouts } from "@/features/settings/import-csv";
 import type { ParseResult } from "@/features/settings/import-csv";
-import type { SheetClose } from "@/shared/lib/types";
 import { Button } from "@/shared/ui/button";
 import { Grid } from "@/shared/components/Grid";
 import { MetricCard } from "@/shared/components/MetricCard";
 import { SpaceBetween } from "@/shared/components/SpaceBetween";
+import { updateAppState } from "@/features/exercises/sheet-shared";
+import { handleAction } from "@/shared/lib/action";
 
 type ImportSummaryProps = { parsed: ParsedOk; close: SheetClose };
 
@@ -29,7 +30,7 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
 
   const doImport = () => {
     let added = 0;
-    useStore.getState().update((appState) => {
+    updateAppState((appState) => {
       added = mergeImport(appState, parsed).added;
     });
     void close().catch(console.error);
@@ -54,81 +55,8 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
             : fmtDate(t, parsed.from, true) + " – " + fmtDate(t, parsed.to, true)
           : ""}
       </div>
-      <Grid columns={2} className="mb-3">
-        {isBW ? (
-          <>
-            <MetricCard>
-              <div className="flex items-center gap-1.5 text-sm text-foreground/60">
-                {t("import.weighIns", "Weigh-ins")}
-              </div>
-              <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
-                {parsed.bodyweight.length}
-              </div>
-            </MetricCard>
-            <MetricCard>
-              <div className="flex items-center gap-1.5 text-sm text-foreground/60">
-                {t("common.new", "New")}
-              </div>
-              <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
-                {fresh}
-              </div>
-            </MetricCard>
-          </>
-        ) : (
-          <>
-            <MetricCard>
-              <div className="flex items-center gap-1.5 text-sm text-foreground/60">
-                {t("stats.workouts", "Workouts")}
-              </div>
-              <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
-                {parsed.workouts.length}
-              </div>
-            </MetricCard>
-            <MetricCard>
-              <div className="flex items-center gap-1.5 text-sm text-foreground/60">
-                {t("exercise.sets", "Sets")}
-              </div>
-              <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
-                {parsed.sets}
-              </div>
-            </MetricCard>
-            <MetricCard>
-              <div className="flex items-center gap-1.5 text-sm text-foreground/60">
-                {t("import.exercisesMatched", "Exercises matched")}
-              </div>
-              <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
-                {parsed.matched}
-              </div>
-            </MetricCard>
-            <MetricCard>
-              <div className="flex items-center gap-1.5 text-sm text-foreground/60">
-                {t("import.addedOwn", "Added as your own")}
-              </div>
-              <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
-                {parsed.created}
-              </div>
-            </MetricCard>
-          </>
-        )}
-      </Grid>
-      <ImportUnitNotice parsed={parsed} />
-      {!isBW && have > 0 && (
-        <div className="mb-2.5 text-sm text-muted-foreground">
-          {t("common.new", "New")} · {fresh} / {parsed.workouts.length}
-        </div>
-      )}
-      {isBW && have > 0 && (
-        <div className="mb-2.5 text-sm leading-snug text-muted-foreground">
-          {t(
-            "import.daysAlreadyHaveDataHere",
-            "{{count}} days already have data here and will be left alone.",
-            {
-              count: have,
-            },
-          )}
-        </div>
-      )}
-      {!isBW && <WorkoutImportDetails parsed={parsed} />}
+      <ImportMetrics parsed={parsed} fresh={fresh} />
+      <ImportNotes parsed={parsed} st={st} have={have} />
       <SpaceBetween size="xs">
         <Button className="w-full" variant="default" onClick={doImport} disabled={!fresh}>
           {fresh
@@ -143,13 +71,81 @@ export function ImportSummary({ parsed, close }: ImportSummaryProps) {
   );
 }
 
-type ImportUnitNoticeProps = {
+interface ImportMetricsProps {
   parsed: ParsedOk;
-};
+  fresh: number;
+}
 
-function ImportUnitNotice({ parsed }: ImportUnitNoticeProps) {
+function ImportMetrics({ parsed, fresh }: ImportMetricsProps) {
   const { t } = useTranslation();
-  const st = useStore((store) => store.appState);
+
+  return (
+    <Grid columns={2} className="mb-3">
+      {parsed.kind === "bodyweight" ? (
+        <>
+          <MetricCard>
+            <div className="flex items-center gap-1.5 text-sm text-foreground/60">
+              {t("import.weighIns", "Weigh-ins")}
+            </div>
+            <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
+              {parsed.bodyweight.length}
+            </div>
+          </MetricCard>
+          <MetricCard>
+            <div className="flex items-center gap-1.5 text-sm text-foreground/60">
+              {t("common.new", "New")}
+            </div>
+            <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">{fresh}</div>
+          </MetricCard>
+        </>
+      ) : (
+        <>
+          <MetricCard>
+            <div className="flex items-center gap-1.5 text-sm text-foreground/60">
+              {t("stats.workouts", "Workouts")}
+            </div>
+            <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
+              {parsed.workouts.length}
+            </div>
+          </MetricCard>
+          <MetricCard>
+            <div className="flex items-center gap-1.5 text-sm text-foreground/60">
+              {t("exercise.sets", "Sets")}
+            </div>
+            <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
+              {parsed.sets}
+            </div>
+          </MetricCard>
+          <MetricCard>
+            <div className="flex items-center gap-1.5 text-sm text-foreground/60">
+              {t("import.exercisesMatched", "Exercises matched")}
+            </div>
+            <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
+              {parsed.matched}
+            </div>
+          </MetricCard>
+          <MetricCard>
+            <div className="flex items-center gap-1.5 text-sm text-foreground/60">
+              {t("import.addedOwn", "Added as your own")}
+            </div>
+            <div className="mt-1.5 text-lg leading-tight font-semibold tracking-tight">
+              {parsed.created}
+            </div>
+          </MetricCard>
+        </>
+      )}
+    </Grid>
+  );
+}
+
+interface ImportNotesProps {
+  parsed: ParsedOk;
+  st: AppState;
+  have: number;
+}
+
+function ImportNotes({ parsed, st, have }: ImportNotesProps) {
+  const { t } = useTranslation();
   const isBW = parsed.kind === "bodyweight";
   const mixedUnits = parsed.kind === "workouts" && parsed.mixedUnits;
 
@@ -185,38 +181,24 @@ function ImportUnitNotice({ parsed }: ImportUnitNoticeProps) {
           )}
         </div>
       )}
-    </>
-  );
-}
-
-type WorkoutImportDetailsProps = {
-  parsed: Extract<ParsedOk, { kind: "workouts" }>;
-};
-
-function WorkoutImportDetails({ parsed }: WorkoutImportDetailsProps) {
-  const { t } = useTranslation();
-  const st = useStore((store) => store.appState);
-
-  return (
-    <>
-      {parsed.rirSets + parsed.rpeSets > 0 && (
-        <div className="mb-2.5 text-sm leading-snug text-muted-foreground">
-          {effortOf(st) === "none"
-            ? t(
-                "effort.setsBringThemSwitchEffort",
-                "{{count}} sets bring an {{scale}} with them — switch on Effort per set in Settings to see it.",
-                {
-                  count: parsed.rirSets || parsed.rpeSets,
-                  scale: parsed.rirSets ? "RIR" : "RPE",
-                },
-              )
-            : t("effort.setsBringThem", "{{count}} sets bring an {{scale}} with them.", {
-                count: parsed.rirSets || parsed.rpeSets,
-                scale: parsed.rirSets ? "RIR" : "RPE",
-              })}
+      {!isBW && have > 0 && (
+        <div className="mb-2.5 text-sm text-muted-foreground">
+          {t("common.new", "New")} · {parsed.workouts.length - have} / {parsed.workouts.length}
         </div>
       )}
-      {parsed.unmatchedNames.length > 0 && (
+      {isBW && have > 0 && (
+        <div className="mb-2.5 text-sm leading-snug text-muted-foreground">
+          {t(
+            "import.daysAlreadyHaveDataHere",
+            "{{count}} days already have data here and will be left alone.",
+            {
+              count: have,
+            },
+          )}
+        </div>
+      )}
+      {parsed.kind === "workouts" && <ImportEffortNote parsed={parsed} st={st} />}
+      {!isBW && parsed.unmatchedNames.length > 0 && (
         <>
           <h4 className="my-5.5 mb-2 px-1 text-sm font-normal tracking-tight text-foreground/60">
             {t(
@@ -242,5 +224,35 @@ function WorkoutImportDetails({ parsed }: WorkoutImportDetailsProps) {
         </>
       )}
     </>
+  );
+}
+
+interface ImportEffortNoteProps {
+  parsed: Extract<ParsedOk, { kind: "workouts" }>;
+  st: AppState;
+}
+
+function ImportEffortNote({ parsed, st }: ImportEffortNoteProps) {
+  const { t } = useTranslation();
+
+  if (parsed.rirSets + parsed.rpeSets === 0) {
+    return null;
+  }
+
+  const rating = {
+    count: parsed.rirSets || parsed.rpeSets,
+    scale: parsed.rirSets ? "RIR" : "RPE",
+  };
+
+  return (
+    <div className="mb-2.5 text-sm leading-snug text-muted-foreground">
+      {effortOf(st) === "none"
+        ? t(
+            "effort.setsBringThemSwitchEffort",
+            "{{count}} sets bring an {{scale}} with them — switch on Effort per set in Settings to see it.",
+            rating,
+          )
+        : t("effort.setsBringThem", "{{count}} sets bring an {{scale}} with them.", rating)}
+    </div>
   );
 }

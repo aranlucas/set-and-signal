@@ -2,7 +2,7 @@ import pMap from "p-map";
 import * as validation from "valibot";
 import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
-import { canonical, joinState, splitState } from "./model";
+import { canonical, joinState, splitState } from "@set-and-signal/training/state";
 import { safeParse } from "valibot";
 import { appStatePatch } from "../src/shared/lib/schemas";
 import type { Infer } from "convex/values";
@@ -130,9 +130,20 @@ function validateChangeKeys(changes: RecordChange[]) {
 // `previous` is the revision it already holds, it can keep its own copy instead
 // of downloading the whole history again.
 export const commit = mutation({
-  args: { changes: v.array(changeValidator) },
+  args: { changes: v.array(changeValidator), operationId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const uid = await owner(ctx);
+
+    if (args.operationId) {
+      if (args.operationId.length > 200) throw new ConvexError("Invalid operation identity");
+
+      const applied = await ctx.db
+        .query("operations")
+        .withIndex("by_owner_id", (q) => q.eq("owner", uid).eq("id", args.operationId!))
+        .unique();
+
+      if (applied) return null;
+    }
 
     validateChangeKeys(args.changes);
 
@@ -179,6 +190,8 @@ export const commit = mutation({
       recordConcurrency,
     );
 
+    if (args.operationId) await ctx.db.insert("operations", { owner: uid, id: args.operationId });
+
     if (!pending.length) {
       return { previous, revision: previous };
     }
@@ -221,9 +234,23 @@ export const replace = mutation({
 
     // Unchanged legacy records stay as they are; every new or edited one must load in a browser.
     for (const [key, value] of next) {
-      if (stored.get(key) !== value) {
-        checkRecord(key, value);
+      const before = stored.get(key);
+
+      if (before === value) continue;
+
+      // Go omits a null routineId when serializing legacy workouts. Allow only
+      // this lossless normalization, not arbitrary edits to an invalid record.
+      if (before !== undefined && key.startsWith("workouts/")) {
+        const old: unknown = JSON.parse(before);
+
+        if (validation.is(validation.looseObject({ routineId: validation.null() }), old)) {
+          const { routineId: _ignored, ...rest } = old;
+
+          if (canonical(rest) === value) continue;
+        }
       }
+
+      checkRecord(key, value);
     }
 
     await pMap(

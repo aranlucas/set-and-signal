@@ -172,6 +172,26 @@ func TestLogExerciseSetsRequiresWeightOnLoadedLifts(t *testing.T) {
 	}
 }
 
+func TestLogExerciseSetsStoresZeroWeightForBodyweight(t *testing.T) {
+	data := TrainingData{Unit: "kg", Routines: []MCPRoutine{{ID: "r", Name: "R", Ex: []MCPExConfig{{ID: "pullup", Bodyweight: new(true)}}}}}
+	workout, _, err := LogExerciseSets(&data, MCPLogExerciseSetsInput{
+		ExerciseID: "pullup", D: new("2026-08-24"), Sets: []MCPLogExerciseSet{{R: 8}},
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := workout.Entries[0].Sets[0].W; w == nil || *w != 0 {
+		t.Fatalf("w = %v, want 0 so the web app can read the set", w)
+	}
+}
+
+func TestValidateLoadedWorkingSetsRejectsZero(t *testing.T) {
+	err := validateLoadedWorkingSets(MCPWorkout{Entries: []MCPWorkoutEntry{gobletEntry(0, 8, 8, 8)}})
+	if err == nil {
+		t.Fatal("expected rejection of 0×8 working sets")
+	}
+}
+
 func TestLateLogsForAnEarlierDayStayBehindNewerWorkouts(t *testing.T) {
 	log := func(data *TrainingData, date string, weight float64) MCPProgression {
 		_, next, err := LogExerciseSets(data, MCPLogExerciseSetsInput{
@@ -234,23 +254,21 @@ func TestPutWorkoutPersistsNextWorkingWeight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Routines) != 1 {
-		t.Fatalf("expected one stored routine, got %#v", got.Routines)
-	}
+	original := aptFullBody()
 	routine := got.Routines[0]
-	if routine.ID != "apt-full-body" || routine.Name != "Apartment Full Body" || routine.Emoji != "dumbbell" || len(routine.Ex) != 5 {
-		t.Fatalf("routine changed beyond working weights: %#v", routine)
+	if routine.ID != original.ID || routine.Name != original.Name || routine.Emoji != original.Emoji || len(routine.Ex) != 5 {
+		t.Fatalf("routine wiped: %#v", got.Routines)
 	}
-	for i, id := range []string{"1760", "0289", "0292", "1459", "0426"} {
-		exercise := routine.Ex[i]
-		wantWeight := 0.0
-		if i == 0 {
-			wantWeight = 160
+	for i, cfg := range routine.Ex {
+		if cfg.ID != original.Ex[i].ID || cfg.Sets == nil || *cfg.Sets != 3 || cfg.Reps == nil || *cfg.Reps != 8 {
+			t.Fatalf("exercise %d changed beyond weight: %#v", i, cfg)
 		}
-		if exercise.ID != id || exercise.Sets == nil || *exercise.Sets != 3 || exercise.Reps == nil || *exercise.Reps != 8 ||
-			exercise.Weight == nil || *exercise.Weight != wantWeight {
-			t.Errorf("exercise %d = %#v, want %s at 3×8 with weight %g", i, exercise, id, wantWeight)
-		}
+	}
+	if routine.Ex[0].Weight == nil || *routine.Ex[0].Weight != 160 {
+		t.Fatalf("stored working weight = %#v", routine.Ex[0])
+	}
+	if routine.Ex[1].Weight == nil || *routine.Ex[1].Weight != 0 {
+		t.Fatalf("unlogged lift working weight = %#v", routine.Ex[1])
 	}
 }
 

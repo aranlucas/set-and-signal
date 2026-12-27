@@ -1,6 +1,7 @@
 package training
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -55,6 +56,17 @@ func CloneWeekSchedule(week WeekSchedule) WeekSchedule {
 	out := make(WeekSchedule, len(week))
 	for day, sessions := range week {
 		out[day] = CloneDaySessions(sessions)
+	}
+	return out
+}
+
+func cloneDayPlan(plan DayPlanMap) DayPlanMap {
+	if plan == nil {
+		return nil
+	}
+	out := make(DayPlanMap, len(plan))
+	for day, entry := range plan {
+		out[day] = MCPDayPlan{Rest: entry.Rest, Sessions: CloneDaySessions(entry.Sessions)}
 	}
 	return out
 }
@@ -141,12 +153,17 @@ func NormalizeDaySession(session MCPDaySession) (MCPDaySession, error) {
 	return session, nil
 }
 
-// ValidateSchedule enforces the current stored schedule shape through shared validation tags.
+// ValidateSchedule enforces the structure of an already stored schedule. Start
+// and Label only describe a session, so a bad stored value must not lock its
+// owner out: it is loaded and saved back unchanged. New values are checked by
+// NormalizeDaySession before they are stored.
 func ValidateSchedule(week WeekSchedule, dayPlan DayPlanMap) error {
-	return validation.Struct(struct {
+	return validation.Validator.StructFiltered(struct {
 		Week    WeekSchedule `validate:"dive,keys,oneof=0 1 2 3 4 5 6,endkeys,required,dive"`
 		DayPlan DayPlanMap   `validate:"dive,keys,datetime=2006-01-02,endkeys"`
-	}{week, dayPlan})
+	}{week, dayPlan}, func(field []byte) bool {
+		return bytes.HasSuffix(field, []byte(".Start")) || bytes.HasSuffix(field, []byte(".Label"))
+	})
 }
 
 func DecodeWeekMap(value jsontext.Value) (WeekSchedule, error) {
@@ -235,4 +252,8 @@ func RemoveSessionFromDayPlan(data *TrainingData, iso, routineID string, index *
 	}
 	data.DayPlan[iso] = entry
 	return nil
+}
+
+func ValidISODate(value string) bool {
+	return validation.Validator.Var(value, "datetime=2006-01-02") == nil
 }

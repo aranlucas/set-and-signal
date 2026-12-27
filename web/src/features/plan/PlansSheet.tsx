@@ -20,8 +20,8 @@ import { PlanPrintDocument } from "@/shared/components/PlanPrintDocument";
 import { glyphOf } from "@/domain/exercises/glyphs";
 import { buildPlanBundle, parsePlan, mergePlan } from "@/features/plan/plan-share";
 import { MOBILE, shareExport } from "@/shared/lib/mobile";
-import type { Routine, Id, IsoDate, SheetClose, Weekday } from "@/shared/lib/types";
-import { getErrorMessage } from "@/shared/lib/errors";
+import type { Id, IsoDate, Routine, SheetClose, Weekday } from "@/shared/lib/types";
+import { getErrorMessage, updateAppState } from "@/features/exercises/sheet-shared";
 import { planImportFormSchema } from "@/shared/lib/form-schemas";
 
 type PlanToolsProps = {
@@ -199,7 +199,7 @@ export function PlanImport({ bundle, close }: PlanImportProps) {
   });
 
   const apply = async ({ schedule }: ApplyProps) => {
-    useStore.getState().update((state) => mergePlan(state, bundle, { schedule }));
+    updateAppState((state) => mergePlan(state, bundle, { schedule }));
     await close();
     toast(
       t("sharing.addedRoutinesPlan", "Added {{count}} routines to your plan", {
@@ -300,7 +300,7 @@ export function DayOverride({ iso, close }: DayOverrideProps) {
   const isRest = hasOvr && st.dayPlan[iso].rest === true;
 
   const toggleRoutine = (routineId: Id) => {
-    useStore.getState().update((appState) => {
+    updateAppState((appState) => {
       const sessions = effectiveSessions(appState, iso).map((session) =>
         Object.assign({}, session),
       );
@@ -325,7 +325,7 @@ export function DayOverride({ iso, close }: DayOverrideProps) {
   };
 
   const setRest = () => {
-    useStore.getState().update((appState) => {
+    updateAppState((appState) => {
       appState.dayPlan[iso] = { rest: true };
     });
     void close().catch(console.error);
@@ -333,7 +333,7 @@ export function DayOverride({ iso, close }: DayOverrideProps) {
   };
 
   const clearOverride = () => {
-    useStore.getState().update((appState) => {
+    updateAppState((appState) => {
       delete appState.dayPlan[iso];
     });
     void close().catch(console.error);
@@ -357,11 +357,11 @@ export function DayOverride({ iso, close }: DayOverrideProps) {
       </div>
       <div className="flex flex-col gap-2">
         {st.routines.map((routine) => (
-          <ScheduleRoutineOption
+          <RoutineChoice
             key={routine.id}
             routine={routine}
             selected={effIds.has(routine.id)}
-            toggleRoutine={toggleRoutine}
+            onToggle={toggleRoutine}
           />
         ))}
         <Button
@@ -410,14 +410,14 @@ export function DayAssign({ day, close }: DayAssignProps) {
   const selectedIds = new Set(selected.map((session) => session.routineId));
 
   const clearDay = () => {
-    useStore.getState().update((state) => {
+    updateAppState((state) => {
       delete state.week[day];
     });
     void close().catch(console.error);
   };
 
   const toggleRoutine = (routineId: Id) => {
-    useStore.getState().update((state) => {
+    updateAppState((state) => {
       const current = state.week[day] ?? [];
       const index = current.findIndex((session) => session.routineId === routineId);
 
@@ -457,11 +457,11 @@ export function DayAssign({ day, close }: DayAssignProps) {
           {!selected.length && <Icon name="check" className="text-primary" />}
         </Button>
         {appState.routines.map((routine) => (
-          <ScheduleRoutineOption
+          <RoutineChoice
             key={routine.id}
             routine={routine}
             selected={selectedIds.has(routine.id)}
-            toggleRoutine={toggleRoutine}
+            onToggle={toggleRoutine}
           />
         ))}
       </div>
@@ -469,13 +469,13 @@ export function DayAssign({ day, close }: DayAssignProps) {
   );
 }
 
-type ScheduleRoutineOptionProps = {
+interface RoutineChoiceProps {
   routine: Routine;
   selected: boolean;
-  toggleRoutine: (id: Id) => void;
-};
+  onToggle: (id: Id) => void;
+}
 
-function ScheduleRoutineOption({ routine, selected, toggleRoutine }: ScheduleRoutineOptionProps) {
+function RoutineChoice({ routine, selected, onToggle }: RoutineChoiceProps) {
   const { t } = useTranslation();
 
   return (
@@ -484,7 +484,7 @@ function ScheduleRoutineOption({ routine, selected, toggleRoutine }: ScheduleRou
       type="button"
 
       className="flex min-h-15 w-full items-center text-left"
-      onClick={() => toggleRoutine(routine.id)}
+      onClick={() => onToggle(routine.id)}
     >
       <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-lg text-white">
         <Icon name={glyphOf(routine.emoji)} />

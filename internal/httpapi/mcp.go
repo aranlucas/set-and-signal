@@ -11,11 +11,12 @@ import (
 	"strings"
 	"time"
 
+	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/aranlucas/set-and-signal/internal/exercises"
 	"github.com/aranlucas/set-and-signal/internal/oauth"
 	"github.com/aranlucas/set-and-signal/internal/training"
-	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type mcpCallerKey struct{}
@@ -150,7 +151,7 @@ func (s *Server) setProgramTool(ctx context.Context, _ *mcp.CallToolRequest, inp
 		return nil, training.MCPSetProgramOutput{}, errors.New("server error")
 	}
 	return nil, training.MCPSetProgramOutput{
-		OK: true, Routines: cloneMCPRoutines(data.Routines), Week: training.CloneWeekSchedule(data.Week), Revision: data.Revision,
+		OK: true, Routines: slices.Clone(data.Routines), Week: training.CloneWeekSchedule(data.Week), Revision: data.Revision,
 	}, nil
 }
 
@@ -513,6 +514,7 @@ func (s *Server) buildMCPServer() *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_muscle_balance", Description: "Summarize recent muscle loading; days accepts 0, 7, 30, or 90 and defaults to 30.", Annotations: &read}, s.getMuscleBalanceTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_next_progression", Description: "Return the next actionable progression for an exercise; provide routineId when an exercise appears in multiple routines.", Annotations: &read}, s.getNextProgressionTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_session_prescription", Description: "Today's coaching prescription for every session: last working-set performance, next sets×reps×weight, and increased/held/deload with a one-line reason. Warm-ups are ignored. Sessions are not flattened.", Annotations: &read}, s.getSessionPrescriptionTool)
+	s.registerGarminMCP(srv)
 	return srv
 }
 
@@ -539,41 +541,10 @@ func (s *Server) mcpHandler() http.Handler {
 	if s.OAuth != nil {
 		metaURL = s.OAuth.ResourceMetadataURL()
 	}
-	authenticated := mcpauth.RequireBearerToken(s.verifyMCPToken, &mcpauth.RequireBearerTokenOptions{
+	return mcpauth.RequireBearerToken(s.verifyMCPToken, &mcpauth.RequireBearerTokenOptions{
 		ResourceMetadataURL: metaURL,
 		Scopes:              []string{oauth.ScopeRead},
 	})(handler)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		authenticated.ServeHTTP(&mcpAuthResponse{ResponseWriter: w, authorization: r.Header.Get("Authorization")}, r)
-	})
-}
-
-// The SDK supplies discovery and scope in the challenge. Add the RFC 6750
-// error parameter to its rejection responses so clients can choose how to recover.
-type mcpAuthResponse struct {
-	http.ResponseWriter
-	authorization string
-}
-
-func (w *mcpAuthResponse) WriteHeader(status int) {
-	const header = "WWW-Authenticate"
-	if challenge := w.Header().Get(header); strings.HasPrefix(challenge, "Bearer ") {
-		switch status {
-		case http.StatusUnauthorized:
-			fields := strings.Fields(w.authorization)
-			if len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") {
-				w.Header().Set(header, challenge+`, error="invalid_token"`)
-			}
-		case http.StatusForbidden:
-			w.Header().Set(header, challenge+`, error="insufficient_scope"`)
-		}
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-// Unwrap lets the SDK's HTTP response controller flush streaming responses.
-func (w *mcpAuthResponse) Unwrap() http.ResponseWriter {
-	return w.ResponseWriter
 }
 
 func (s *Server) mcpServer() *mcp.Server {

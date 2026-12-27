@@ -5,7 +5,7 @@ description: Verify Set & Signal by running the real Go API, the built web app a
 
 # Verify Set & Signal
 
-`pnpm verify` in `AGENTS.md` covers the suites, in demo mode. This drives the hosted stack: API, MCP, sign-in, sync and web app together. No accounts or secrets are needed.
+`pnpm check` and `pnpm check:e2e` in `AGENTS.md` cover the suites, in demo mode. This drives the hosted stack: API, MCP, sign-in, sync and web app together. No accounts or secrets are needed.
 
 - `TestVerifyServe` in `cmd/opengym-api/verify_test.go` calls the server's real `run()`. Only the shared sign-in service is faked: any name can sign in.
 - Convex runs locally, with this checkout's functions. Never run the Convex CLI in `web/`: that would replace the deployment in `web/.env.local`.

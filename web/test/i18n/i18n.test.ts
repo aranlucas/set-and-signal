@@ -92,6 +92,7 @@ describe("i18next adapter", () => {
   it.each(Object.keys(LANGUAGES))("can activate supported UI locale %s", async (language) => {
     await setLang(language);
     expect(activeLanguage()).toBe(language);
+    expect(translate("navigation.home", "Home")).not.toBe("navigation.home");
   });
 
   it("keeps the newest rapid language change", async () => {

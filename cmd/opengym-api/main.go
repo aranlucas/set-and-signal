@@ -25,6 +25,7 @@ import (
 	"github.com/aranlucas/set-and-signal/internal/auth"
 	"github.com/aranlucas/set-and-signal/internal/config"
 	"github.com/aranlucas/set-and-signal/internal/convex"
+	"github.com/aranlucas/set-and-signal/internal/garmin"
 	"github.com/aranlucas/set-and-signal/internal/httpapi"
 	"github.com/aranlucas/set-and-signal/internal/oauth"
 	"github.com/aranlucas/set-and-signal/internal/presence"
@@ -132,6 +133,13 @@ func wire(cfg config.Config) (*app, error) {
 		return nil, err
 	}
 
+	var garminService *garmin.Service
+	if cfg.GarminIssuer != "" {
+		garminService, err = garmin.New(st, sess.Secret, cfg.GarminIssuer, cfg.GarminResource, cfg.PublicURL)
+		if err != nil {
+			return nil, err
+		}
+	}
 	server := &httpapi.Server{
 		Cfg:      cfg,
 		Convex:   convexClient,
@@ -141,6 +149,7 @@ func wire(cfg config.Config) (*app, error) {
 		Presence: presence.New(),
 		AI:       ai.New(cfg.ZeroRouterKey, cfg.ZeroRouterModel, cfg.Origin),
 		OAuth:    oauth.New(cfg, st, sess),
+		Garmin:   garminService,
 	}
 	return &app{
 		handler:  httpapi.Static(server),

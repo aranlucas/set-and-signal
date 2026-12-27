@@ -12,8 +12,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import Icon from "@/shared/components/Icon";
 import type { CustomEx, SheetClose } from "@/shared/lib/types";
-import { useStore } from "@/app/store/useStore";
-import { type SheetEx } from "@/domain/exercises/exercise-view";
+import { getAppState, updateAppState, type SheetEx } from "@/features/exercises/sheet-shared";
 import { createCustomExerciseFormSchema } from "@/shared/lib/form-schemas";
 
 type CustomExerciseFormProps = {
@@ -62,7 +61,7 @@ export function CustomExerciseForm({
   const saveExercise = (values: SaveExerciseProps) => {
     const trimmedName = values.name.trim();
 
-    const duplicateExercise = allExercises(useStore.getState().appState).find(
+    const duplicateExercise = allExercises(getAppState()).find(
       (exercise) =>
         exercise.n.toLowerCase() === trimmedName.toLowerCase() &&
         exercise.id !== existingExercise?.id,
@@ -82,7 +81,7 @@ export function CustomExerciseForm({
     const exerciseId = existingExercise ? existingExercise.id : "c" + uid();
 
     if (existingExercise) {
-      useStore.getState().update((state) => {
+      updateAppState((state) => {
         const customExercise = state.customEx.find((exercise) => exercise.id === exerciseId);
 
         if (customExercise) {
@@ -92,7 +91,7 @@ export function CustomExerciseForm({
         }
       });
     } else {
-      useStore.getState().update((state) => {
+      updateAppState((state) => {
         state.customEx.push({
           id: exerciseId,
           n: trimmedName,

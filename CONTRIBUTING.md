@@ -1,47 +1,49 @@
 # Contributing to Set & Signal
 
-Persisted-data and public-protocol changes need a compatible migration and a
-release note.
+Small, focused pull requests are easiest to review. Keep the existing feature
+flows and persisted data contracts intact unless a change explicitly includes a
+migration and release note.
 
-## Checks
+## Before opening a pull request
 
-Install dependencies with `pnpm install --frozen-lockfile`, then run from the
-repository root:
-
-```bash
-go test -race ./...
-go vet ./...
-go fix -diff ./...
-(cd .railway && go test ./... && go vet ./...)
-pnpm format:check
-pnpm --dir web lint:strict
-pnpm --dir web test
-pnpm --dir web build
-```
-
-Run Go checks before the web build: Vite replaces `web/dist`, which Go reads
-through `go:embed`. The web test command regenerates exercise artifacts before
-Vitest; build includes typechecking. Local unit tests need no live Convex
-deployment. The opt-in `TestLiveDevelopment` in `internal/convex` writes synthetic
-records and leaves them behind, so use a dedicated test deployment.
-
-To run the CI browser journey locally, use the same locked dependencies. On a
-fresh Linux machine, include `--with-deps` in the install command to provision
-Chromium’s system libraries. On macOS or an already provisioned machine, use
-`pnpm exec e2e-web install chromium`.
+Use the Go version from `go.mod`, Node from `.node-version`, and the pnpm
+version in the root `package.json`. From a clean checkout, run the same API,
+web, app and Railway declaration checks as CI. Each step is a script in the
+root `package.json`.
 
 ```bash
-pnpm --dir web instructions:generate
-pnpm exec e2e-web install chromium --with-deps
-pnpm exec e2e run
+pnpm install --frozen-lockfile
+pnpm check
 ```
 
-For UI changes, check phone and desktop viewports, keyboard focus, and dark
-mode. After changing UI copy, run `pnpm i18n:extract` and `pnpm i18n:check` from
-`web`. Describe the affected user behavior or
-storage contract and the checks actually run in the pull request.
+For the Chromium reliability check, run the command below. It builds the offline
+demo, installs the browser, starts its own preview server on port 4173 and then
+rebuilds the normal web app. On Linux, install the browser's OS dependencies
+once with `pnpm --dir web exec e2e-web install chromium --with-deps`.
 
-Infrastructure changes also require a reviewed `railway config plan`. Keep
-plans and decrypted variables out of Git. Preserve data-bearing resource names
-unless the change includes a migration and rollback procedure; see the
-[Railway guide](.railway/README.md).
+```bash
+pnpm check:e2e
+```
+
+Run the Android reliability check on a disposable API 36 emulator using the
+[release APK and offline-session commands](apps/android/README.md#installed-app-tests).
+
+`pnpm lint` (root) and `pnpm --dir web lint:strict` run the same strict checks:
+type-aware Oxlint, TypeScript diagnostics, zero warnings, errors for unused lint
+suppressions, and the design-system rules.
+
+For visual work, check a narrow phone viewport and a desktop viewport, including
+keyboard focus and dark mode. Use semantic theme tokens and the existing icon
+primitives; do not introduce copied screenshots, local secrets, or bundled
+exercise media. Update user-facing copy in every locale when a brand term changes.
+
+## Commit and review notes
+
+Describe the user-visible behavior, the routes or storage contracts touched,
+and the verification you ran. If a change depends on a provider, CDN, or
+environment variable, document the fallback and the privacy implication.
+
+Infrastructure changes must include the output of `(cd .railway && go test ./... && go vet ./...)` and a
+reviewed `railway config plan`. Never commit a pinned Railway plan or decrypted
+variable value, and never rename a data-bearing resource without an explicit
+migration and rollback procedure.

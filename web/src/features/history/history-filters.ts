@@ -57,7 +57,11 @@ export function historyRangeStart(today: IsoDate, range: HistoryRange): IsoDate 
   return isoAtLocalDate(start);
 }
 
-function workoutSearchText(workout: Workout, exerciseName?: (id: string) => string | undefined) {
+function matchesWorkoutSearch(
+  workout: Workout,
+  query: string,
+  exerciseName?: (id: string) => string | undefined,
+) {
   return normalizeHistorySearchText(
     [
       workout.name,
@@ -70,7 +74,7 @@ function workoutSearchText(workout: Workout, exerciseName?: (id: string) => stri
     ]
       .filter((value): value is string => Boolean(value))
       .join(" "),
-  );
+  ).includes(query);
 }
 
 export function filterHistoryWorkouts(
@@ -81,9 +85,6 @@ export function filterHistoryWorkouts(
 ): Workout[] {
   const query = normalizeHistorySearchText(filters.query);
   const rangeStart = historyRangeStart(today, filters.range);
-
-  const matchesQuery = (workout: Workout) =>
-    !query || workoutSearchText(workout, exerciseName).includes(query);
 
   return workouts
     .filter((workout) => {
@@ -103,7 +104,7 @@ export function filterHistoryWorkouts(
         return false;
       }
 
-      return matchesQuery(workout);
+      return !query || matchesWorkoutSearch(workout, query, exerciseName);
     })
     .toSorted((left, right) => right.d.localeCompare(left.d) || right.start - left.start);
 }

@@ -1,7 +1,9 @@
+import type { AppState, Unit, Theme, Body, EffortScale } from "@/shared/lib/types";
 import { useTranslation } from "react-i18next";
 import { useStore } from "@/app/store/useStore";
 import { fmtPlate } from "@/shared/lib/format";
 import { ACCENT_NAMES, DEFAULT_ACCENT } from "@/shared/lib/accents";
+import { changeProfileUnit } from "@/domain/training/units";
 import { effortOf } from "@/domain/training/history";
 import {
   barWeightFor,
@@ -21,7 +23,6 @@ import { Switch } from "@/shared/ui/switch";
 import { Segmented } from "@/shared/ui/segmented";
 import { Stepper } from "@/shared/components/Stepper";
 import { Button } from "@/shared/ui/button";
-import type { Unit, Theme, Body, EffortScale } from "@/shared/lib/types";
 import { toast } from "@/shared/lib/toast";
 
 type SettingsPreferencesProps = { onEffortHelp: () => void };
@@ -38,8 +39,8 @@ export function SettingsPreferences({ onEffortHelp }: SettingsPreferencesProps) 
       <Section
         title={t("settings.general", "General")}
         footer={t(
-          "settings.noteSwitchingUnitsOnlyChanges",
-          "Note: switching units only changes the label — logged numbers are not converted.",
+          "settings.unitsConverted",
+          "Changing units converts recorded loads, body weight and plan targets. Original workout loads are preserved.",
         )}
       >
         <SelectRow
@@ -74,13 +75,7 @@ export function SettingsPreferences({ onEffortHelp }: SettingsPreferencesProps) 
             value={appState.unit}
             onChange={(value) =>
               update((state) => {
-                state.unit = value;
-
-                // A kg inventory means nothing once the profile reads lb: re-seed the
-                // plate calculator with the new unit's defaults.
-                if (state.plates) {
-                  state.plates = defaultPlateSetup(value);
-                }
+                changeProfileUnit(state, value);
               })
             }
           />
@@ -162,7 +157,7 @@ export function SettingsPreferences({ onEffortHelp }: SettingsPreferencesProps) 
           />
         </Row>
       </Section>
-      <PlatePreferences />
+      <BarbellPreferences appState={appState} update={update} />
       {(!!user || MOBILE) && (
         <NotificationsCard appState={appState} update={update} notify={toast} />
       )}
@@ -222,10 +217,13 @@ export function SettingsPreferences({ onEffortHelp }: SettingsPreferencesProps) 
   );
 }
 
-function PlatePreferences() {
+interface BarbellPreferencesProps {
+  appState: AppState;
+  update: (mutate: (draft: AppState) => void, push?: boolean) => void;
+}
+
+function BarbellPreferences({ appState, update }: BarbellPreferencesProps) {
   const { t } = useTranslation();
-  const appState = useStore((state) => state.appState);
-  const update = useStore((state) => state.update);
 
   return (
     <Section
