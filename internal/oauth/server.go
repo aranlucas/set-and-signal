@@ -139,11 +139,22 @@ func (s *Server) flowCookie(value string, age int) *http.Cookie {
 	return &http.Cookie{Name: "shared_login", Value: value, Path: callback, HttpOnly: true, Secure: strings.HasPrefix(s.Cfg.PublicURL, "https://"), SameSite: http.SameSiteLaxMode, MaxAge: age}
 }
 
+// Keep the OAuth resource and Convex issuer stable. Only the browser callback
+// follows the exact production hostname that received the login cookie.
+func (s *Server) browserClient(r *http.Request) oauth2.Config {
+	client := s.client
+	if s.Cfg.PublicURL == "https://opengym2.up.railway.app" && r.Host == "gym.lucasarango.space" {
+		client.RedirectURL = "https://gym.lucasarango.space" + callback
+	}
+	return client
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	verifier := oauth2.GenerateVerifier()
 	http.SetCookie(w, s.flowCookie(verifier, 600))
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, s.client.AuthCodeURL(binding("state", verifier), oidc.Nonce(binding("nonce", verifier)), oauth2.S256ChallengeOption(verifier)), http.StatusFound)
+	client := s.browserClient(r)
+	http.Redirect(w, r, client.AuthCodeURL(binding("state", verifier), oidc.Nonce(binding("nonce", verifier)), oauth2.S256ChallengeOption(verifier)), http.StatusFound)
 }
 
 func (s *Server) finish(w http.ResponseWriter, r *http.Request) {
@@ -158,7 +169,7 @@ func (s *Server) finish(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	id, err := s.browserIdentity(ctx, q.Get("code"), cookie.Value)
+	id, err := s.browserIdentity(ctx, s.browserClient(r), q.Get("code"), cookie.Value)
 	if err != nil {
 		http.Error(w, "Invalid identity", 401)
 		return
@@ -184,8 +195,8 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, u *store.User) {
 type browserIdentity struct{ subject, name string }
 
 // Only the verified subject selects a profile. The name is used once, to create it.
-func (s *Server) browserIdentity(ctx context.Context, code, verifier string) (browserIdentity, error) {
-	tokens, err := s.client.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+func (s *Server) browserIdentity(ctx context.Context, client oauth2.Config, code, verifier string) (browserIdentity, error) {
+	tokens, err := client.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return browserIdentity{}, err
 	}

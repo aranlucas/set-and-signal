@@ -166,7 +166,7 @@ func TestBrowserIdentity(t *testing.T) {
 	configureBrowserProvider(t, s, provider)
 	for _, code := range []string{"ok", "mismatch", "bad", "missing", "issuer", "RS384"} {
 		t.Run(code, func(t *testing.T) {
-			id, err := s.browserIdentity(t.Context(), code, "verifier")
+			id, err := s.browserIdentity(t.Context(), s.client, code, "verifier")
 			if code == "ok" {
 				if err != nil || id.subject != "subject" || id.name != "Test" {
 					t.Fatal("expected verified subject")
@@ -303,5 +303,30 @@ func TestFirstSignInCreatesProfile(t *testing.T) {
 	}
 	if code := signIn("ok"); code != 403 || len(profiles()) != 1 {
 		t.Fatalf("disabled profile: got %d with %d profiles", code, len(profiles()))
+	}
+}
+
+func TestProductionBrowserCallback(t *testing.T) {
+	const primary = "https://opengym2.up.railway.app"
+	const alias = "https://gym.lucasarango.space"
+	s := New(config.Config{PublicURL: primary}, nil, nil)
+	for _, origin := range []string{alias, primary, "https://unknown.lucasarango.space"} {
+		r := httptest.NewRequest(http.MethodGet, origin+"/api/auth/login", nil)
+		w := httptest.NewRecorder()
+		s.login(w, r)
+		u, err := w.Result().Location()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := primary + callback
+		if origin == alias {
+			want = alias + callback
+		}
+		if got := u.Query().Get("redirect_uri"); got != want {
+			t.Errorf("redirect %q, want %q", got, want)
+		}
+	}
+	if s.ResourceURI() != primary+"/mcp" {
+		t.Fatal("MCP audience changed")
 	}
 }
