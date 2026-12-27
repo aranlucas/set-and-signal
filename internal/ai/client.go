@@ -41,7 +41,7 @@ func New(apiKey, model, origin string) *Client {
 		APIKey:  apiKey,
 		Model:   model,
 		Origin:  origin,
-		BaseURL: "https://zerorouter.fly.dev/v1",
+		BaseURL: "https://router.lucasarango.space/v1",
 		HTTP:    &http.Client{Timeout: 30 * time.Second},
 	}
 }
@@ -110,7 +110,7 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, error) {
 
 	baseURL := c.BaseURL
 	if baseURL == "" {
-		baseURL = "https://zerorouter.fly.dev/v1"
+		baseURL = "https://router.lucasarango.space/v1"
 	}
 	httpClient := c.HTTP
 	if httpClient == nil {
