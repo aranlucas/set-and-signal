@@ -1,3 +1,4 @@
+import { androidPackage } from "../support/android-package";
 import { accessibilityViolations, parseAccessibilityTree } from "../support/accessibility";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -290,7 +291,7 @@ export async function expectAccessibleTargets(screen: Screen, name: string) {
   const xml = adb("exec-out", "uiautomator", "dump", "/dev/tty");
   const nodes = parseAccessibilityTree(xml);
   expect(
-    nodes.some((node) => node.attributes.package === "app.fivefold.lifts"),
+    nodes.some((node) => node.attributes.package === androidPackage),
     `${name}: dump must describe Fivefold`,
   ).toBe(true);
   // The dump command must not steal/terminate agent-device's automation.

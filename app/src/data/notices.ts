@@ -8,12 +8,13 @@ export function bindSnackbar(value: SnackbarHostRef | null) {
 
 export function notify(message: string) {
   if (message) {
-    host
-      ?.showSnackbar({
+    // Resolve the optional-chain result so an unbound host cannot leave an unhandled value.
+    Promise.resolve(
+      host?.showSnackbar({
         message,
         withDismissAction: true,
         duration: "long",
-      })
-      .catch(() => {});
+      }),
+    ).catch(() => {});
   }
 }

@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "onboarded": true,
+  "next": "B",
+  "plans": {
+    "squat": {
+      "weight": 22.5,
+      "increment": 2.5,
+      "failures": 0
+    },
+    "bench": {
+      "weight": 20,
+      "increment": 2.5,
+      "failures": 0
+    },
+    "row": {
+      "weight": 30,
+      "increment": 2.5,
+      "failures": 0
+    },
+    "press": {
+      "weight": 20,
+      "increment": 2.5,
+      "failures": 0
+    },
+    "deadlift": {
+      "weight": 40,
+      "increment": 5,
+      "failures": 0
+    }
+  },
+  "settings": {
+    "unit": "kg",
+    "bar": 20,
+    "plates": null,
+    "restSeconds": 90,
+    "failedRestSeconds": 180,
+    "autoProgress": true,
+    "autoDeload": true,
+    "haptics": true,
+    "keepAwake": true,
+    "restAlerts": false,
+    "theme": "system"
+  },
+  "active": {
+    "id": "workout-1700000030000-1",
+    "kind": "B",
+    "startedAt": 1700000030000,
+    "finishedAt": null,
+    "unit": "kg",
+    "notes": "Offline B",
+    "exercises": [
+      {
+        "lift": "squat",
+        "weight": 22.5,
+        "sets": [
+          0,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "lift": "press",
+        "weight": 20,
+        "sets": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "lift": "deadlift",
+        "weight": 40,
+        "sets": [
+          null
+        ]
+      }
+    ]
+  },
+  "history": [
+    {
+      "id": "workout-1700000000000-0",
+      "kind": "A",
+      "startedAt": 1700000000000,
+      "finishedAt": 1700000020000,
+      "unit": "kg",
+      "notes": "",
+      "exercises": [
+        {
+          "lift": "squat",
+          "weight": 20,
+          "sets": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ]
+        },
+        {
+          "lift": "bench",
+          "weight": 20,
+          "sets": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "lift": "row",
+          "weight": 30,
+          "sets": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      ]
+    }
+  ],
+  "rest": {
+    "lift": "squat",
+    "setIndex": 0,
+    "duration": 180,
+    "endsAt": 1700000220000
+  }
+}
