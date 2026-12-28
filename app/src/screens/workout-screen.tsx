@@ -229,6 +229,7 @@ function ExerciseCard({ lift, onWeight, onTools, onLog, onEdit }: ExerciseCardPr
   const e = useAppState((s) => s.active?.exercises.find((exercise) => exercise.lift === lift));
 
   const history = useAppState((s) => s.history);
+
   const previous = history.find((session) =>
     session.exercises.some(
       (exercise) => exercise.lift === lift && exercise.sets.some((reps) => reps !== null),
