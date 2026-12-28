@@ -4,6 +4,17 @@ Small, focused pull requests are easiest to review. Keep the existing feature
 flows and persisted data contracts intact unless a change explicitly includes a
 migration and release note.
 
+## Updating dependencies
+
+After `pnpm install`, run `pnpm deps:check` from the root to preview updates or
+`pnpm deps:update` to apply them across the workspace and run Expo Doctor.
+npm-check-updates reads the installed Expo SDK's package list from
+`.ncurc.cjs` so Expo can align React, React Native and native modules.
+Review the manifest and lockfile changes and run `pnpm check`.
+
+Handle Expo SDK, Babel, React types and TypeScript major upgrades separately.
+Keep the pnpm version in `package.json` and `railpack.json` in sync.
+
 ## Before opening a pull request
 
 Use the Go version from `go.mod`, Node from `.node-version`, and the pnpm
