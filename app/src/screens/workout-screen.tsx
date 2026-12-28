@@ -228,8 +228,12 @@ function ActiveExercises({ kind, ...actions }: ActiveExercisesProps) {
 function ExerciseCard({ lift, onWeight, onTools, onLog, onEdit }: ExerciseCardProps) {
   const e = useAppState((s) => s.active?.exercises.find((exercise) => exercise.lift === lift));
 
-  const previous = useAppState((s) =>
-    s.history.find((session) => session.exercises.some((exercise) => exercise.lift === lift)),
+  const history = useAppState((s) => s.history);
+
+  const previous = history.find((session) =>
+    session.exercises.some(
+      (exercise) => exercise.lift === lift && exercise.sets.some((reps) => reps !== null),
+    ),
   );
 
   const unit = useAppState((s) => s.active?.unit);

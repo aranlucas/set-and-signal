@@ -11,7 +11,13 @@ import * as surfaces from "../src/data/surfaces";
 import * as notifications from "../src/data/notifications";
 import { notify } from "../src/data/notices";
 import { setNotes } from "../src/domain/commands";
-import { finishSession, initialState, logSet, startSession } from "../src/domain/workout";
+import {
+  changeUnit,
+  finishSession,
+  initialState,
+  logSet,
+  startSession,
+} from "../src/domain/workout";
 import { NOW } from "./support/fixture";
 import { resetStorage, savedState } from "./support/storage";
 import {
@@ -120,6 +126,20 @@ it("keeps Undo available after a failed save and retries the original set", () =
   press("Undo");
   expect(savedState().active?.exercises[0].sets).toEqual([null, null, null, null, null]);
   expect(host("TextButton", "Undo")).toBeUndefined();
+});
+
+it("recaps the last attempted sets per lift after resuming, including zero reps", () => {
+  // Workout A has a squat. In B only the press was attempted.
+  const finished = finishSession(logSet(savedState(), "press", 1, 0, NOW), NOW);
+  resetStorage(startSession(changeUnit(finished, "lb"), NOW, "B"));
+  retry();
+  renderer = render(<App />);
+
+  const recaps = currentRenderer().container.queryAll(
+    (node) => node.type === "Text" && text(node).startsWith("Last:"),
+  );
+
+  expect(recaps.map(text)).toEqual(["Last: 20 kg · 5/–/–/–/–", "Last: 20 kg · –/0/–/–/–"]);
 });
 
 it("shows a singular set in the home Last workout card", () => {
