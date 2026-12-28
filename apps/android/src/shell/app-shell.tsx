@@ -1,3 +1,4 @@
+import { browserAccount } from "../data/account-session";
 import { ConnectedTrainingScreen } from "../screens/connected-training-screen";
 import { useCloudUser } from "../data/cloud";
 import { CloudProgressScreen } from "../screens/cloud-progress";
@@ -109,6 +110,10 @@ function AppShell() {
   });
 
   useEffect(() => {
+    if (browserAccount) {
+      return;
+    }
+
     const back = BackHandler.addEventListener("hardwareBackPress", () => onBack());
 
     return () => back.remove();

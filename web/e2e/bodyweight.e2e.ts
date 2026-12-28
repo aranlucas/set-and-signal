@@ -39,7 +39,10 @@ test("records body weight durably and converts it when units change", async ({
   await browser.reload();
   await expect(screen.getByText("Recent weigh-ins", { exact: true })).toBeVisible();
   await expect(
-    browser.locator('[role="dialog"] b').filter({ hasText: `${saved} kg` }),
+    // Earlier weigh-ins can have the same weight. Verify the newest record.
+    browser
+      .locator('ol[aria-label="Recent weigh-ins"] > li:first-child b')
+      .filter({ hasText: `${saved} kg` }),
   ).toBeVisible();
   await app.open("/#/settings");
   await screen.getByRole("button", { name: "lb", exact: true }).click();

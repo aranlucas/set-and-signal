@@ -22,7 +22,11 @@
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
-    "paths": { "@/*": ["./src/*"], "@test/*": ["./test/*"] }
+    "paths": {
+      "react-native": ["../apps/android/node_modules/react-native/types_generated/index.d.ts"],
+      "@/*": ["./src/*"],
+      "@test/*": ["./test/*"]
+    }
   },
   "include": ["src", "test"],
   "exclude": ["test/catalog/**"]

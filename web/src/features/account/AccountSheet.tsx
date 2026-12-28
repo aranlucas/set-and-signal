@@ -281,9 +281,12 @@ export function BodyweightLogSheet({ close }: BodyweightLogSheetProps) {
           <h4 className="my-5.5 mb-2 px-1 text-sm font-normal tracking-tight text-foreground/60">
             {t("weight.recentWeighIns", "Recent weigh-ins")}
           </h4>
-          <div className="flex flex-col gap-0">
+          <ol
+            aria-label={t("weight.recentWeighIns", "Recent weigh-ins")}
+            className="flex flex-col gap-0"
+          >
             {recent.map((b) => (
-              <div
+              <li
                 key={b.d}
                 className="flex items-center justify-between border-b border-border/60 px-0.5 py-2.5"
               >
@@ -303,9 +306,9 @@ export function BodyweightLogSheet({ close }: BodyweightLogSheetProps) {
                     <Icon name="trash" className="text-destructive" />
                   </Button>
                 </span>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
         </>
       )}
     </>

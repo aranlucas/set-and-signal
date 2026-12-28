@@ -1,4 +1,13 @@
-import Constants from "expo-constants";
+import {
+  browserAccount,
+  authorize,
+  restoreCredentials,
+  storeCredentials,
+  clearCredentials,
+  sharedTokens,
+  endBrowserSession,
+  type Session,
+} from "./account-session";
 import { randomUUID } from "expo-crypto";
 import {
   hostedProfileSchema,
@@ -18,10 +27,6 @@ import {
 import { useSyncExternalStore } from "react";
 import { ConvexClient, type ConvexClientOptions } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
-import { createAuthClient } from "better-auth/client";
-import { oauthProviderClient } from "@better-auth/oauth-provider/client";
-import * as AuthSession from "expo-auth-session";
-import * as SecureStore from "expo-secure-store";
 import { z } from "zod";
 import { canonical, splitState } from "@set-and-signal/training/state";
 import {
@@ -47,20 +52,6 @@ import {
   type CloudChange,
   cloudChangeSchema,
 } from "./cloud-storage";
-
-const SESSION_KEY = "set-and-signal-shared-session";
-
-const sessionSchema = z.object({
-  base: z.url(),
-  user: z.object({ id: z.string(), name: z.string() }),
-  clientId: z.string(),
-  accessToken: z.string(),
-  refreshToken: z.string().optional(),
-  issuedAt: z.number(),
-  expiresIn: z.number(),
-});
-
-type Session = z.infer<typeof sessionSchema>;
 
 export interface CloudSnapshot {
   user: { id: string; name: string } | null;
@@ -99,80 +90,6 @@ let credentialWrite: Promise<void> = Promise.resolve();
 
 let refreshing: Promise<void> | undefined;
 
-const listeners = new Set<() => void>();
-
-function publish(patch: Partial<CloudSnapshot>) {
-  snapshot = { ...snapshot, ...patch };
-
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-
-  return () => listeners.delete(listener);
-}
-
-export function useCloud() {
-  return useSyncExternalStore(subscribe, () => snapshot);
-}
-
-export function useCloudUser() {
-  return useSyncExternalStore(subscribe, () => snapshot.user);
-}
-
-export function cloudSnapshot() {
-  return snapshot;
-}
-
-const issuer = "https://auth.aranlucas.workers.dev/api/auth";
-
-const discovery = {
-  authorizationEndpoint: issuer + "/oauth2/authorize",
-  tokenEndpoint: issuer + "/oauth2/token",
-} satisfies AuthSession.DiscoveryDocument;
-
-const authClient = createAuthClient({
-  baseURL: issuer,
-  plugins: [oauthProviderClient()],
-  fetchOptions: {
-    customFetchImpl: (input, init) => globalThis.fetch(input, init),
-    redirect: "error",
-    retry: 0,
-    credentials: "omit",
-  },
-});
-
-const tokenResponse = z.object({
-  access_token: z.string().min(1),
-  refresh_token: z.string().min(1).optional(),
-  expires_in: z.number().positive(),
-});
-
-async function sharedTokens(parameters: Record<string, string>) {
-  const response = await authClient.$fetch("/oauth2/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(parameters).toString(),
-    signal: AbortSignal.timeout(30000),
-  });
-
-  if (response.error) {
-    throw new Error("Shared sign-in failed. Please sign in again.");
-  }
-
-  const tokens = tokenResponse.parse(response.data);
-
-  return {
-    accessToken: tokens.access_token,
-    refreshToken: tokens.refresh_token,
-    expiresIn: tokens.expires_in,
-    issuedAt: Math.floor(Date.now() / 1000),
-  };
-}
-
 function persist(credentials: Session | null): Promise<void> {
   const started = generation;
   const previous = credentialWrite;
@@ -189,13 +106,13 @@ function persist(credentials: Session | null): Promise<void> {
     }
 
     if (credentials) {
-      await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(credentials));
+      await storeCredentials(credentials);
 
       if (started === generation) {
         session = credentials;
       }
     } else {
-      await SecureStore.deleteItemAsync(SESSION_KEY);
+      await clearCredentials();
     }
   })();
 
@@ -204,9 +121,13 @@ function persist(credentials: Session | null): Promise<void> {
   return writing;
 }
 
-async function token(): Promise<string> {
+async function token(): Promise<string | null> {
   if (!session) {
     throw new Error("Sign in to Set & Signal first");
+  }
+
+  if ("cookie" in session) {
+    return null;
   }
 
   if (Date.now() / 1000 > session.issuedAt + session.expiresIn - 60) {
@@ -214,7 +135,7 @@ async function token(): Promise<string> {
       const current = session;
       const started = generation;
 
-      if (!current?.refreshToken) {
+      if (!current || "cookie" in current || !current.refreshToken) {
         throw new Error("Sign in again to synchronize");
       }
 
@@ -247,7 +168,35 @@ async function token(): Promise<string> {
     throw new Error("Sign in again to synchronize");
   }
 
-  return session.accessToken;
+  return "cookie" in session ? null : session.accessToken;
+}
+
+const listeners = new Set<() => void>();
+
+function publish(patch: Partial<CloudSnapshot>) {
+  snapshot = { ...snapshot, ...patch };
+
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+
+  return () => listeners.delete(listener);
+}
+
+export function useCloud() {
+  return useSyncExternalStore(subscribe, () => snapshot);
+}
+
+export function useCloudUser() {
+  return useSyncExternalStore(subscribe, () => snapshot.user);
+}
+
+export function cloudSnapshot() {
+  return snapshot;
 }
 
 const jsonPayloadSchema = z.json();
@@ -291,7 +240,10 @@ export async function cloudApi(path: string, init: RequestInit = {}): Promise<JS
 
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  headers.set("Authorization", `Bearer ${accessToken}`);
+
+  if (accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
 
   const response = await fetch(current.base + path, {
     ...init,
@@ -327,66 +279,14 @@ export async function signIn(baseInput: string): Promise<void> {
   publish({ phase: "loading", error: "" });
 
   try {
-    const scheme = z.string().min(1).parse(Constants.expoConfig?.scheme);
-    const redirectUri = AuthSession.makeRedirectUri({ scheme, path: "auth/oauth" });
-    const clientId = z.string().optional().parse(process.env.EXPO_PUBLIC_SHARED_AUTH_CLIENT_ID);
+    const credentials = await authorize(base);
 
-    if (!clientId) {
-      throw new Error("EXPO_PUBLIC_SHARED_AUTH_CLIENT_ID is required");
+    if (!credentials) {
+      return;
     }
-
-    const request = new AuthSession.AuthRequest({
-      clientId,
-      redirectUri,
-      responseType: AuthSession.ResponseType.Code,
-      usePKCE: true,
-      scopes: ["workset", "offline_access"],
-      extraParams: { resource: base + "/mcp" },
-    });
-
-    await request.makeAuthUrlAsync(discovery);
-    const result = await request.promptAsync(discovery);
-
-    if (result.type !== "success") {
-      throw new Error("Sign-in cancelled");
-    }
-
-    if (!request.codeVerifier) {
-      throw new Error("Could not verify sign-in");
-    }
-
-    const tokens = await sharedTokens({
-      grant_type: "authorization_code",
-      client_id: clientId,
-      code: result.params.code,
-      redirect_uri: redirectUri,
-      code_verifier: request.codeVerifier,
-      resource: base + "/mcp",
-    });
-
-    const identity = await fetch(base + "/api/native/me", {
-      headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      signal: AbortSignal.timeout(30000),
-    });
-
-    if (!identity.ok) {
-      throw new Error("Could not verify the signed-in account");
-    }
-
-    const { user } = z
-      .object({ user: z.object({ id: z.string(), name: z.string() }) })
-      .parse(await identity.json());
 
     generation += 1;
-    await persist({
-      base,
-      user,
-      clientId,
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      issuedAt: tokens.issuedAt,
-      expiresIn: tokens.expiresIn,
-    });
+    await persist(credentials);
     await connect();
   } catch (error) {
     publish({
@@ -465,13 +365,23 @@ export async function restoreCloudSession(options: ConvexClientOptions = {}): Pr
   const started = generation;
 
   try {
-    const raw = await SecureStore.getItemAsync(SESSION_KEY);
+    // A browser cookie may expire or change between visits. Do not attribute
+    // guest edits to the previous owner before the server verifies this visit.
+    if (browserAccount) {
+      setCloudIdentity(cloudDatabase(), null);
+    }
+
+    const raw = await restoreCredentials();
 
     if (!raw || started !== generation) {
       return;
     }
 
-    session = sessionSchema.parse(JSON.parse(raw));
+    if (session && "cookie" in session && session.user.id === raw.user.id) {
+      return;
+    }
+
+    session = raw;
     prepareLocal();
     publish({
       user: session.user,
@@ -633,6 +543,7 @@ export async function signOut(): Promise<void> {
     throw new Error("Finish or discard the planned session before signing out");
   }
 
+  await endBrowserSession();
   generation += 1;
   session = null;
   stop?.();

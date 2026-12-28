@@ -1,3 +1,4 @@
+import { browserAccount } from "../data/account-session";
 import { useEffect, useState } from "react";
 import * as WebBrowser from "expo-web-browser";
 import { z } from "zod";
@@ -78,10 +79,10 @@ export function CloudAccountPanel() {
             Sync now
           </Action>
           <Action secondary disabled={busy} onPress={() => run(importDeviceHistory)}>
-            Import this phone's workout history
+            Import this device's workout history
           </Action>
           <Caption>
-            Imports merge with this account. Existing phone records keep their identities; other
+            Imports merge with this account. Existing local records keep their identities; other
             accounts stay separate.
           </Caption>
           <Heading>Garmin</Heading>
@@ -145,7 +146,9 @@ export function CloudAccountPanel() {
             Use the same account on Android and web. You can keep training locally without signing
             in.
           </Caption>
-          <Field label="Set & Signal server" value={base} onChange={setBase} maxLength={256} />
+          {!browserAccount ? (
+            <Field label="Set & Signal server" value={base} onChange={setBase} maxLength={256} />
+          ) : null}
           <Action disabled={busy} onPress={() => run(() => signIn(base))}>
             Sign in with your browser
           </Action>
