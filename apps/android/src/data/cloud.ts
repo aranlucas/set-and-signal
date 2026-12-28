@@ -8,6 +8,7 @@ import {
   endBrowserSession,
   type Session,
 } from "./account-session";
+import { legacyProfile } from "../planner/platform";
 import { randomUUID } from "expo-crypto";
 import {
   hostedProfileSchema,
@@ -54,7 +55,7 @@ import {
 } from "./cloud-storage";
 
 export interface CloudSnapshot {
-  user: { id: string; name: string } | null;
+  user: { id: string; name: string; admin?: boolean } | null;
   base: string;
   phase: "disconnected" | "loading" | "saved" | "saving" | "offline" | "conflict";
   pending: number;
@@ -539,7 +540,7 @@ export function saveRecordedWorkout(workout: RecordedWorkout): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
-  if (session && readHostedDraft()) {
+  if (session && (readHostedDraft() || hasPlannerDraft())) {
     throw new Error("Finish or discard the planned session before signing out");
   }
 
@@ -633,6 +634,29 @@ function applyHostedFivefold(profile: HostedDocument): void {
       ? state
       : { ...state, plans, settings, next };
   }, "cloud");
+}
+
+export function hasPlannerDraft() {
+  const owner = session?.user.id ?? "";
+
+  const row = cloudDatabase().getFirstSync<ValueRow>(
+    "SELECT value FROM planner_local WHERE owner=?",
+    owner,
+  );
+
+  const raw = row?.value ?? legacyProfile(owner);
+
+  if (!raw) {
+    return false;
+  }
+
+  try {
+    const local = z.object({ active: z.unknown().optional() }).safeParse(JSON.parse(raw));
+
+    return local.success && Boolean(local.data.active);
+  } catch {
+    return false;
+  }
 }
 
 export function readHostedDraft(): HostedDraft | null {
@@ -799,4 +823,61 @@ export function unlinkWatchRecording(workoutId: string, activityId: string): voi
     pending: pendingBatches(db, session.user.id).length,
   });
   void synchronize().catch(reportFailure);
+}
+
+// The planner edits the same versioned records as the phone recorder. Never
+// replace a document with a parsed projection or publish another user's draft.
+export function savePlannerEdit(
+  owner: string,
+  before: HostedDocument,
+  after: HostedDocument,
+  draft: string,
+  source?: string | null,
+) {
+  const db = cloudDatabase();
+
+  if (owner !== (session?.user.id ?? "") || owner !== (snapshot.user?.id ?? "")) {
+    throw new Error("Account changed. Reopen your plan.");
+  }
+
+  if (owner && source && source !== JSON.stringify(snapshot.profile)) {
+    throw new Error("Your profile changed. Reopen your plan before saving.");
+  }
+
+  const base = new Map(splitState(before).map((record) => [record.key, record.value]));
+  const next = new Map(splitState(after).map((record) => [record.key, record.value]));
+  const uid = owner;
+  db.withTransactionSync(() => {
+    if (uid) {
+      const records = new Map(cloudRecords(db, uid).map((record) => [record.key, record.value]));
+      const changes: CloudChange[] = [];
+
+      for (const key of new Set([...base.keys(), ...next.keys()])) {
+        if (base.get(key) === next.get(key)) {
+          continue;
+        }
+
+        const expected = records.get(key) ?? null;
+
+        if (expected !== null && canonical(JSON.parse(expected)) !== base.get(key)) {
+          throw new Error("Your plan changed. Reopen it before saving.");
+        }
+
+        changes.push({ key, expected, value: next.get(key) ?? null });
+      }
+
+      queueCloudChanges(db, uid, changes);
+    }
+
+    db.runSync(
+      "INSERT INTO planner_local(owner,value) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET value=excluded.value",
+      owner,
+      draft,
+    );
+  });
+
+  if (uid) {
+    publish({ pending: pendingBatches(db, uid).length, profile: cloudProfile(db, uid) });
+    void synchronize().catch(reportFailure);
+  }
 }

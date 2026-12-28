@@ -10,8 +10,23 @@ import { ExternalSync } from "./external-sync";
 import type { Dialog, Tab } from "./types";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler } from "react-native";
-import { SnackbarHost, Column, Text, useMaterialColors } from "@expo/ui/jetpack-compose";
-import { background, fillMaxSize, fillMaxWidth, padding } from "@expo/ui/jetpack-compose/modifiers";
+import { Planner } from "../planner/planner";
+import { initialRoute, listenRoute, updateRoute } from "../planner/platform";
+import {
+  TextButton,
+  RNHostView,
+  SnackbarHost,
+  Column,
+  Text,
+  useMaterialColors,
+} from "@expo/ui/jetpack-compose";
+import {
+  weight,
+  background,
+  fillMaxSize,
+  fillMaxWidth,
+  padding,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { Action, Caption, Heading, Page, Panel } from "../components/ui";
 import { RestTimer } from "../components/rest-timer";
 import { ToolsSheet, WeightSheet } from "../components/sheets";
@@ -70,7 +85,28 @@ interface HistoryContentProps {
 function AppShell() {
   const cloudUser = useCloudUser();
   const c = useMaterialColors();
-  const [tab, setTab] = useState<Tab>("Train");
+  const [route, setRoute] = useState(initialRoute);
+  const [tab, setTab] = useState<Tab>(route ? "Plan" : "Train");
+
+  const go = (path: string) => {
+    updateRoute(path);
+    setRoute(path);
+  };
+
+  const navigate = (next: Tab) => {
+    go(next === "Plan" ? "plan" : "");
+    setTab(next);
+  };
+
+  useEffect(
+    () =>
+      listenRoute(() => {
+        const path = initialRoute();
+        setRoute(path);
+        setTab(path ? "Plan" : "Train");
+      }),
+    [],
+  );
   const [weightLift, setWeightLift] = useState<Lift | "bar" | null>(null);
   const [toolsLift, setToolsLift] = useState<Lift | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -96,6 +132,12 @@ function AppShell() {
 
     if (selectedId) {
       setSelectedId(null);
+
+      return true;
+    }
+
+    if (tab === "Plan" && route !== "plan") {
+      go("plan");
 
       return true;
     }
@@ -206,7 +248,7 @@ function AppShell() {
         tab={tab}
         selectedId={selectedId}
         setSelectedId={setSelectedId}
-        setTab={setTab}
+        setTab={navigate}
         undo={undo}
         setUndo={setUndo}
         finish={finish}
@@ -238,7 +280,48 @@ function AppShell() {
           onUnit={actions.changeWorkoutUnit}
         />
       ) : null}
-      {tab === "Plan" ? <ConnectedTrainingScreen /> : null}
+      {tab === "Plan" ? (
+        route === "account" ? (
+          <>
+            <Action onPress={() => go("plan")}>Back to plan</Action>
+            <ConnectedTrainingScreen />
+          </>
+        ) : (
+          <RNHostView modifiers={[weight(1), fillMaxWidth()]}>
+            <Planner route={route} go={go} />
+          </RNHostView>
+        )
+      ) : null}
+      {tab === "History" && !cloudUser && !selectedId ? (
+        <TextButton
+          onClick={() => {
+            setTab("Plan");
+            go("history");
+          }}
+        >
+          <Text>Routine workout history</Text>
+        </TextButton>
+      ) : null}
+      {tab === "Progress" ? (
+        <TextButton
+          onClick={() => {
+            setTab("Plan");
+            go("stats");
+          }}
+        >
+          <Text>Training stats and recovery</Text>
+        </TextButton>
+      ) : null}
+      {tab === "Settings" ? (
+        <TextButton
+          onClick={() => {
+            setTab("Plan");
+            go("settings");
+          }}
+        >
+          <Text>Planner settings</Text>
+        </TextButton>
+      ) : null}
       {tab === "History" ? (
         cloudUser ? (
           <CloudHistory>{historyContent}</CloudHistory>
@@ -265,7 +348,7 @@ function AppShell() {
       ) : null}
       <RestDock />
       <SnackbarHost ref={bindSnackbar} />
-      <AppNavigation tab={tab} setTab={setTab} setSelectedId={setSelectedId} />
+      <AppNavigation tab={tab} setTab={navigate} setSelectedId={setSelectedId} />
       {weightLift ? (
         <WeightSheet
           key={weightLift}

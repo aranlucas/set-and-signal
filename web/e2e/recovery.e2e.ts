@@ -15,7 +15,7 @@ test("reads one day's training and recovery together and keeps gaps visible", as
 
   const saved = await browser.evaluate(() => localStorage.getItem("gym_state_v1"));
 
-  const days = browser.locator('[role="group"][aria-label="Choose a day"] button');
+  const days = browser.locator('[aria-label="Choose a day"] [role="button"]');
   await expect(days).toHaveCount(28);
 
   // A trained day with a full set of values: its workout and its numbers are on screen at once.
@@ -24,7 +24,7 @@ test("reads one day's training and recovery together and keeps gaps visible", as
   );
 
   await trained.first().click();
-  await expect(trained.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(trained.first()).toHaveAttribute("aria-selected", "true");
   await expect(screen.getByText("No workout logged", { exact: true })).toHaveCount(0);
 
   // A night with nothing received says so instead of reading as zero.

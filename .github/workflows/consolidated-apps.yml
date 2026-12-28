@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "apps/**"
+      - "web/src/**"
+      - "web/package.json"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -15,6 +17,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "apps/**"
+      - "web/src/**"
+      - "web/package.json"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"

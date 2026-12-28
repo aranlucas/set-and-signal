@@ -15,14 +15,12 @@ test("records body weight durably and converts it when units change", async ({
   screen,
 }) => {
   await app.open("/#/home/bodyweight");
-  await expect(
-    screen.getByRole("heading", "Log body weight", { exact: true, level: 3 }),
-  ).toBeVisible();
-  const slider = screen.getByRole("group", "Weight in kg").getByRole("slider");
-  const initial = await slider.getAttribute("aria-valuenow");
+  await expect(screen.getByRole("heading", "Log body weight", { exact: true })).toBeVisible();
+  const weightField = screen.getByRole("textbox", "Weight in kg");
+  const initial = await weightField.inputValue();
   const weight = String(Number((Number(initial) + 0.1).toFixed(1)));
   await screen.getByRole("button", "plus 0.1 kg", { exact: true }).tap();
-  await expect(slider).toHaveAttribute("aria-valuenow", weight);
+  await expect(weightField).toHaveValue(weight);
   await screen.getByRole("button", { name: "Save", exact: true }).click();
   await expect(screen.getByText("Weight saved", { exact: true })).toBeVisible();
 
@@ -40,15 +38,16 @@ test("records body weight durably and converts it when units change", async ({
   await expect(screen.getByText("Recent weigh-ins", { exact: true })).toBeVisible();
   await expect(
     // Earlier weigh-ins can have the same weight. Verify the newest record.
-    browser
-      .locator('ol[aria-label="Recent weigh-ins"] > li:first-child b')
-      .filter({ hasText: `${saved} kg` }),
+    browser.locator('[data-testid="latest-weight"]').filter({ hasText: `${saved} kg` }),
   ).toBeVisible();
   await app.open("/#/settings");
   await screen.getByRole("button", { name: "lb", exact: true }).click();
   await app.open("/#/settings");
   await browser.reload();
-  await expect(screen.getByRole("button", { name: "lb", pressed: true })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "lb", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 
   const converted = v.parse(
     storedProfile,

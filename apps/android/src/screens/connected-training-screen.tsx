@@ -21,6 +21,7 @@ import {
 import {
   acceptGarminRecording,
   cloudApi,
+  hasPlannerDraft,
   readHostedDraft,
   saveRecordedWorkout,
   useCloud,
@@ -44,7 +45,7 @@ const daySchema = z.object({
 });
 
 const UNREADABLE_PROFILE =
-  "Your training profile could not be read, so its weight unit is unknown. Workouts cannot be started, saved or imported on this phone until it is fixed. Check your plan on web: every exercise needs a whole number of sets.";
+  "Your training profile could not be read, so its weight unit is unknown. Workouts cannot be started, saved or imported on this phone until it is fixed. Check your training plan: every exercise needs a whole number of sets.";
 
 interface SetPatch {
   r?: number;
@@ -59,7 +60,7 @@ const strengthPlan = (account: HostedProfile, routine: HostedRoutine): StrengthP
   exercises: routine.ex.map((cfg) => {
     if (cfg.mode && cfg.mode !== "reps") {
       throw new Error(
-        "Use the web workout log for timed or cardio sessions. This native recorder handles strength sets.",
+        "Start timed or cardio sessions from Plan. This recorder handles strength sets.",
       );
     }
 
@@ -136,6 +137,12 @@ export function ConnectedTrainingScreen() {
 
   const begin = (account: HostedProfile, routine: HostedRoutine, now: number) => {
     setError("");
+
+    if (hasPlannerDraft()) {
+      setError("Finish or discard your active routine in Plan first.");
+
+      return;
+    }
 
     if (nativeActive) {
       setError("Finish or discard the active 5×5 workout first");
@@ -457,15 +464,13 @@ function CloudWorkoutPlan({ data, begin, busy, setPrepared, setError }: CloudWor
     <>
       <Panel>
         <Heading>Plan once. Choose where to train.</Heading>
-        <Caption>
-          Routines from your web planner. Phone sessions work from this saved copy when offline.
-        </Caption>
+        <Caption>Your synced routines are available offline.</Caption>
       </Panel>
       {!data.routines.length ? (
         <Panel>
           <Caption>
-            No routines have synced yet. Build a plan on web, or import your phone's 5×5 plan in
-            Account & Garmin.
+            No routines have synced yet. Create a routine in Plan or import your 5×5 plan in Account
+            & Garmin.
           </Caption>
         </Panel>
       ) : null}

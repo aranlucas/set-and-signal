@@ -244,7 +244,7 @@ const dayPlanEntry = v.union([
   v.object({ rest: v.optional(v.literal(false)), sessions: v.array(daySession) }),
 ]);
 
-const appState = v.object({
+export const appState = v.object({
   fivefoldNext: v.optional(v.picklist(["A", "B"])),
   unit,
   restSec: finiteNumber,

@@ -44,7 +44,7 @@ test("a workout survives reload and offline logging without losing or duplicatin
 
   await screen.getByRole("button", "Finish", { exact: true }).tap();
   await screen.getByRole("button", "Finish workout", { exact: true }).tap();
-  await expect(screen.getByRole("dialog", "Workout complete!")).toBeVisible();
+  await expect(screen.getByRole("heading", "Workout complete!")).toBeVisible();
 
   await browser.goto("/#/history");
   await screen.getByRole("button", /Push Day.*\b2 sets/).tap();

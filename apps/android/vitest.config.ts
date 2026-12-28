@@ -7,6 +7,7 @@ const adapterPath = (path: string) => fileURLToPath(new URL(path, import.meta.ur
 export default defineConfig({
   resolve: {
     alias: [
+      { find: /^@\//, replacement: adapterPath("../../web/src/") },
       {
         find: /^@expo\/ui\/jetpack-compose\/modifiers$/,
         replacement: adapterPath("./tests/adapters/jetpack-modifiers.ts"),

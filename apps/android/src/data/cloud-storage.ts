@@ -61,7 +61,8 @@ interface ValueRow {
 }
 
 export function prepareCloudStorage(db: StorageDatabase): void {
-  db.execSync(`CREATE TABLE IF NOT EXISTS cloud_identity(id INTEGER PRIMARY KEY CHECK(id=1),uid TEXT NOT NULL,unit TEXT NOT NULL);
+  db.execSync(`CREATE TABLE IF NOT EXISTS planner_local(owner TEXT PRIMARY KEY,value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS cloud_identity(id INTEGER PRIMARY KEY CHECK(id=1),uid TEXT NOT NULL,unit TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS cloud_records(uid TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(uid,key));
     CREATE TABLE IF NOT EXISTS cloud_queue(seq INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS cloud_ids(local_id TEXT PRIMARY KEY,remote_id TEXT NOT NULL,owner TEXT NOT NULL);

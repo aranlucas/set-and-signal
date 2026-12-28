@@ -1,4 +1,4 @@
-import { readHostedDraft } from "./cloud";
+import { hasPlannerDraft, readHostedDraft } from "./cloud";
 import * as Haptics from "expo-haptics";
 import * as commands from "../domain/commands";
 import {
@@ -16,7 +16,7 @@ import { exportData, importData } from "./exports";
 import { notify } from "./notices";
 
 export const startWorkout = () => {
-  if (readHostedDraft()) {
+  if (readHostedDraft() || hasPlannerDraft()) {
     notify("Resume or discard your planned session in Plan first.");
 
     return false;

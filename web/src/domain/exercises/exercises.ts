@@ -1,3 +1,4 @@
+import { media } from "./media";
 import * as validation from "valibot";
 import { EXDB } from "@/generated/exercises-data.js";
 import {
@@ -146,13 +147,11 @@ const MEDIA_COMMIT = "7455efae41b330c265e7cd4b78dfa848e7ce5ebd";
 
 const MEDIA_CDN = `https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@${MEDIA_COMMIT}`;
 
-const IMG_BASE = validation.is(validation.string(), import.meta.env.VITE_IMG_BASE)
-  ? import.meta.env.VITE_IMG_BASE
+const IMG_BASE = validation.is(validation.string(), media.image)
+  ? media.image
   : `${MEDIA_CDN}/images/`;
 
-const GIF_BASE = validation.is(validation.string(), import.meta.env.VITE_GIF_BASE)
-  ? import.meta.env.VITE_GIF_BASE
-  : `${MEDIA_CDN}/videos/`;
+const GIF_BASE = validation.is(validation.string(), media.gif) ? media.gif : `${MEDIA_CDN}/videos/`;
 
 export const imgSrc = (ex: Exercise) => IMG_BASE + ex.img;
 

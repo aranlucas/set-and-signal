@@ -27,6 +27,8 @@ const platform = (file: string) => fileURLToPath(new URL("./src/native/" + file,
 
 const adapters = new Map(
   Object.entries({
+    "./platform": "planner.ts",
+    "../planner/platform": "planner.ts",
     "./account-session": "account.ts",
     "../data/account-session": "account.ts",
     "./exports": "files.ts",

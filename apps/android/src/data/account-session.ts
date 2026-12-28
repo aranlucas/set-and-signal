@@ -9,7 +9,7 @@ const SESSION_KEY = "set-and-signal-shared-session";
 
 const sessionSchema = z.object({
   base: z.url(),
-  user: z.object({ id: z.string(), name: z.string() }),
+  user: z.object({ id: z.string(), name: z.string(), admin: z.boolean().optional() }),
   clientId: z.string(),
   accessToken: z.string(),
   refreshToken: z.string().optional(),
@@ -19,7 +19,7 @@ const sessionSchema = z.object({
 
 export type Session =
   | z.infer<typeof sessionSchema>
-  | { cookie: true; base: string; user: { id: string; name: string } };
+  | { cookie: true; base: string; user: { id: string; name: string; admin?: boolean } };
 
 export const browserAccount = false;
 
@@ -117,7 +117,7 @@ export async function authorize(base: string): Promise<Session | null> {
   }
 
   const { user } = z
-    .object({ user: z.object({ id: z.string(), name: z.string() }) })
+    .object({ user: z.object({ id: z.string(), name: z.string(), admin: z.boolean().optional() }) })
     .parse(await identity.json());
 
   return {

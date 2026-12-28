@@ -80,8 +80,8 @@ export function CloudProgressScreen() {
           <Caption>Log completed sets to see your working weights here.</Caption>
         )}
         <Caption>
-          Only attempted sets with recorded loads contribute. Full trends are available in web
-          Progress.
+          Only attempted sets with recorded loads contribute. Open Training stats and recovery for
+          the four-week timeline.
         </Caption>
       </Panel>
       <Panel>

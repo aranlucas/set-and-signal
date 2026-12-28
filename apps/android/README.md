@@ -3,7 +3,7 @@
 # Set & Signal for Android
 
 The native Android app of [Set & Signal](../../README.md), built with Expo and Jetpack
-Compose controls through `@expo/ui`. Without an account it is an offline 5×5 log.
+Compose controls through `@expo/ui`. Without an account you can plan and record custom workouts and 5×5 sessions offline.
 Signed in to a Set & Signal server, it also records and syncs planned routines and can
 publish Garmin workouts. Design rules are in [DESIGN.md](DESIGN.md).
 
