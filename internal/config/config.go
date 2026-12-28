@@ -53,7 +53,7 @@ func Load() Config {
 	origin := env("ORIGIN", "http://localhost:8080")
 	return Config{
 		ConvexURL:      os.Getenv("CONVEX_URL"),
-		GarminIssuer:   env("GARMIN_AUTH_ISSUER", "https://auth.aranlucas.workers.dev/api/auth"),
+		GarminIssuer:   env("GARMIN_AUTH_ISSUER", "https://auth.lucasarango.space/api/auth"),
 		GarminResource: env("GARMIN_MCP_RESOURCE", "https://garmin.lucasarango.space/mcp"),
 		Port:           env("PORT", "3000"),
 		DataDir:        dataDir,

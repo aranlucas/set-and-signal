@@ -23,7 +23,7 @@ export type Session =
 
 export const browserAccount = false;
 
-const issuer = "https://auth.aranlucas.workers.dev/api/auth";
+const issuer = "https://auth.lucasarango.space/api/auth";
 
 const discovery = {
   authorizationEndpoint: issuer + "/oauth2/authorize",

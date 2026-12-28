@@ -26,7 +26,7 @@ func TestLoadDefaults(t *testing.T) {
 		SessionDays:     90,
 		ZeroRouterKey:   "",
 		ZeroRouterModel: "auto",
-		GarminIssuer:    "https://auth.aranlucas.workers.dev/api/auth",
+		GarminIssuer:    "https://auth.lucasarango.space/api/auth",
 		GarminResource:  "https://garmin.lucasarango.space/mcp",
 	}
 	if !reflect.DeepEqual(got, want) {

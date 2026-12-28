@@ -22,7 +22,7 @@ import (
 	"github.com/aranlucas/set-and-signal/internal/store"
 )
 
-const Issuer = "https://auth.aranlucas.workers.dev/api/auth"
+const Issuer = "https://auth.lucasarango.space/api/auth"
 const ScopeRead = "workset"
 const callback = "/api/auth/callback"
 
