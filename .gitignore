@@ -1,10 +1,10 @@
 node_modules/
 .pnpm-store/
-web/dist/*
-!web/dist/.gitkeep
+app/dist/*
+!app/dist/.gitkeep
 # Exercise media is fetched from an approved host at runtime, not committed.
-/web/public/img/
-/web/public/gif/
+/app/public/img/
+/app/public/gif/
 /data/
 .env
 .superpowers/
@@ -18,15 +18,15 @@ web/dist/*
 output/
 .railway/*.plan.json
 railway-plan.json
-web/.agents/
-web/skills-lock.json
+app/.agents/
+app/skills-lock.json
 
 .env.local
 
 .data/
 .convex/
-web/.env.local
+app/.env.local
 
 /build/
 
-web/.e2e/
+app/.e2e/

@@ -1,8 +1,0 @@
-{
-  "extends": "expo/tsconfig.base",
-  "compilerOptions": {
-    "strict": true,
-    "paths": { "@/*.js": ["../../web/src/*"], "@/*": ["../../web/src/*"] },
-    "types": ["node", "react"]
-  }
-}

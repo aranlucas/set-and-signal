@@ -8,7 +8,7 @@
     {
       "repository": "https://github.com/sidequest-labs/stronglifts",
       "commit": "77449215428276153d3a63f410224d2794d185c5",
-      "path": "apps/android",
+      "path": "app",
       "product": "Fivefold",
       "license": "0BSD",
       "reviewedThrough": "2dd6b4329d5f9b7c32a283f0d67cfc6a1bc994c4"

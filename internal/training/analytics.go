@@ -16,7 +16,7 @@ import (
 
 const analyticsRepCap = 12
 
-// Estimate1RM applies the same estimators as web/src/domain/training/onerm.ts. The bool
+// Estimate1RM applies the same estimators as app/src/domain/training/onerm.ts. The bool
 // is false when an estimate would be misleading (including warm-up/timed sets,
 // which are rejected by callers before reaching this function).
 func Estimate1RM(weight, reps float64, formula string) (float64, bool) {
@@ -352,7 +352,7 @@ func workoutInWindow(workout MCPWorkout, asOf string, days int) bool {
 	return date.After(cutoff) && !date.After(end)
 }
 
-// NextProgression ports the policy decision in web/src/domain/training/progression.ts.
+// NextProgression ports the policy decision in app/src/domain/training/progression.ts.
 // It is intentionally a pure read: no counters or prescriptions are persisted.
 func NextProgression(st TrainingData, cfg MCPExConfig, routine MCPRoutine) MCPProgression {
 	if isFivefoldPolicy(cfg, routine) {

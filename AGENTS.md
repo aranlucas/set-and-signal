@@ -1,2 +1,2 @@
-- Go embeds `web/dist`, which Vite replaces during builds. The [check sequence](CONTRIBUTING.md) runs Go first.
+- Go embeds `app/dist`, which Vite replaces during builds. The [check sequence](CONTRIBUTING.md) runs Go first.
 - Local API startup needs Convex. Unit tests run offline.

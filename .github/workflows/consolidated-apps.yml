@@ -5,9 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "apps/**"
-      - "web/src/**"
-      - "web/package.json"
+      - "app/**"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -16,9 +14,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - "apps/**"
-      - "web/src/**"
-      - "web/package.json"
+      - "app/**"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -58,5 +54,7 @@ jobs:
         run: pnpm check:${{ matrix.app }}
       - name: Build application
         run: pnpm build:${{ matrix.app }}
+      - name: Export iOS
+        run: pnpm build:ios
       - name: Check whitespace
         run: git diff --check

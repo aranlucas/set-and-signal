@@ -82,6 +82,6 @@ jobs:
           # runs. workflow_dispatch is exempt from that rule; run main's checks.
           gh workflow run ci.yml --ref main
           # Keep this path check aligned with the Android workflow's trigger.
-          if grep -Eq '^(apps/|packages/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/consolidated-apps\.yml$)' <<< "$changed_paths"; then
+          if grep -Eq '^(app/|packages/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/consolidated-apps\.yml$)' <<< "$changed_paths"; then
             gh workflow run consolidated-apps.yml --ref main
           fi

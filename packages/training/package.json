@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./catalog": "./catalog.json",
     "./fivefold": "./src/fivefold.ts",
     "./records": "./src/records.ts",
     "./garmin": "./src/garmin.ts",

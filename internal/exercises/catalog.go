@@ -5,7 +5,7 @@ package exercises
 import (
 	"cmp"
 	"encoding/json/v2"
-	catalogdata "github.com/aranlucas/set-and-signal/packages/exercises"
+	catalogdata "github.com/aranlucas/set-and-signal/packages/training"
 	"slices"
 	"strings"
 	"sync"
@@ -153,7 +153,7 @@ func filterNonEmpty(in []string) []string {
 	return out
 }
 
-// normalizeSearchText mirrors web/src/domain/exercises/exercises.ts (NFD strip + separators).
+// normalizeSearchText mirrors app/src/domain/exercises/exercises.ts (NFD strip + separators).
 func normalizeSearchText(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
 	var b strings.Builder

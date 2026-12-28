@@ -27,17 +27,17 @@ jobs:
           runtime: "node@26"
           require-lockfile: true
       - name: Build supported offline demo
-        run: pnpm --dir web build
+        run: pnpm --dir app build
         env:
           VITE_DEMO: "1"
-      - run: pnpm --dir web exec e2e run
+      - run: pnpm --dir app exec e2e run
         env:
           E2E_TELEMETRY_DISABLED: "1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: web-e2e-evidence
-          path: web/.e2e
+          path: app/.e2e
           include-hidden-files: true
 
   android:
@@ -57,7 +57,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Generate native project
-        working-directory: apps/android
+        working-directory: app
         run: pnpm exec expo prebuild --platform android --no-install
       - name: Restore Gradle task outputs
         id: gradle-cache
@@ -97,7 +97,7 @@ jobs:
           echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
       - parallel:
           - name: Build fixture APK
-            working-directory: apps/android/android
+            working-directory: app/android
             run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --build-cache
           - name: Download the emulator image while Gradle builds
             run: |
@@ -106,12 +106,12 @@ jobs:
       - name: Show C++ cache use
         run: ccache --show-stats
       - name: Preserve APK and reclaim native build space
-        working-directory: apps/android/android
+        working-directory: app/android
         run: |
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/fixture.apk"
           ./gradlew --stop
           # Deleting outputs directly avoids configuring every Gradle project again.
-          rm -rf app/build app/.cxx ../../../node_modules/.pnpm/*/node_modules/*/android/{build,.cxx}
+          rm -rf app/build app/.cxx ../../node_modules/.pnpm/*/node_modules/*/android/{build,.cxx}
           df -h .
       - name: Enable KVM
         run: |
@@ -128,14 +128,14 @@ jobs:
           disable-animations: true
           script: |
             adb install -r "$RUNNER_TEMP/fixture.apk"
-            pnpm --dir apps/android exec e2e run tests/e2e/offline-session.e2e.ts --target android
+            pnpm --dir app exec e2e run --config e2e.mobile.config.ts tests/e2e/offline-session.e2e.ts --target android
         env:
           E2E_TELEMETRY_DISABLED: "1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: android-e2e-evidence
-          path: apps/android/.e2e
+          path: app/.e2e
           include-hidden-files: true
       - name: Seed Gradle task outputs from main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'

@@ -1,7 +1,6 @@
 packages:
-  - web
   - packages/*
-  - apps/android
+  - app
 
 minimumReleaseAge: 0
 overrides:
@@ -11,5 +10,6 @@ overrides:
 trustPolicyExclude:
   - reselect@5.1.1
 allowBuilds:
+  core-js: false
   "@swc/core": true
   esbuild: true

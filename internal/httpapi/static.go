@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aranlucas/set-and-signal/web"
+	"github.com/aranlucas/set-and-signal/app"
 )
 
 // placeholderIndex is served when neither the embedded tree nor WEB_DIST has
@@ -19,7 +19,7 @@ const placeholderIndex = `<!doctype html>
 <html><head><meta charset="utf-8"><title>Set &amp; Signal</title></head>
 <body><h1>Set &amp; Signal API</h1>
 <p>The frontend build was not found. Set <code>WEB_DIST</code> to a directory
-containing <code>index.html</code>, or place a build in <code>web/dist</code>.</p>
+containing <code>index.html</code>, or place a build in <code>app/dist</code>.</p>
 </body></html>`
 
 // Static mounts the API router under /api/* (plus /mcp) and serves the SPA
@@ -28,7 +28,7 @@ containing <code>index.html</code>, or place a build in <code>web/dist</code>.</
 // /assets/ are long-cached; index.html is revalidated every load.
 func Static(s *Server) http.Handler {
 	api := Router(s)
-	webFS := web.Dist()
+	webFS := app.Dist()
 	if dir := os.Getenv("WEB_DIST"); dir != "" {
 		webFS = os.DirFS(dir)
 	}

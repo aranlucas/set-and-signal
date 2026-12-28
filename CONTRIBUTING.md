@@ -19,16 +19,16 @@ pnpm check
 For the Chromium reliability check, run the command below. It builds the offline
 demo, installs the browser, starts its own preview server on port 4173 and then
 rebuilds the normal web app. On Linux, install the browser's OS dependencies
-once with `pnpm --dir web exec e2e-web install chromium --with-deps`.
+once with `pnpm --dir app exec e2e-web install chromium --with-deps`.
 
 ```bash
 pnpm check:e2e
 ```
 
 Run the Android reliability check on a disposable API 36 emulator using the
-[release APK and offline-session commands](apps/android/README.md#installed-app-tests).
+[release APK and offline-session commands](app/README.md#installed-app-tests).
 
-`pnpm lint` (root) and `pnpm --dir web lint:strict` run the same strict checks:
+`pnpm lint` (root) and `pnpm --dir app lint:strict` run the same strict checks:
 type-aware Oxlint, TypeScript diagnostics, zero warnings, errors for unused lint
 suppressions, and the design-system rules.
 
