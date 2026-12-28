@@ -1,7 +1,9 @@
-import { weekdayOf } from "@/shared/lib/format.js";
+import { weekdayOf } from "@/shared/lib/dates.js";
 import type { AppState, DaySession, Id, IsoDate, Routine, Weekday } from "@/shared/lib/types.js";
 
 type ScheduleState = Pick<AppState, "dayPlan" | "routines" | "week">;
+
+type ScheduleProgress = ScheduleState & { workouts: { d: IsoDate; routineId?: Id | null }[] };
 
 function validSessions(appState: ScheduleState, sessions: DaySession[] | undefined): DaySession[] {
   if (!sessions?.length) {
@@ -11,6 +13,14 @@ function validSessions(appState: ScheduleState, sessions: DaySession[] | undefin
   const validIds = new Set(appState.routines.map((routine) => routine.id));
 
   return sessions.filter((session) => validIds.has(session.routineId));
+}
+
+/** Weekly 5×5 days are reminders. Only a finished 5×5 advances the rotation. */
+export function isLiftingDay(state: Pick<AppState, "fivefoldDays" | "dayPlan">, iso: IsoDate) {
+  return (
+    !state.dayPlan[iso]?.rest &&
+    !!state.fivefoldDays?.includes(weekdayOf(new Date(iso + "T12:00:00")))
+  );
 }
 
 function weekSessions(appState: ScheduleState, weekday: Weekday): DaySession[] {
@@ -62,10 +72,7 @@ export interface PlannedSession extends DaySession {
 }
 
 /** Match each saved workout to one planned occurrence, including repeated routines. */
-export function sessionProgress(
-  appState: ScheduleState & Pick<AppState, "workouts">,
-  iso: IsoDate,
-): PlannedSession[] {
+export function sessionProgress(appState: ScheduleProgress, iso: IsoDate): PlannedSession[] {
   const remaining = new Map<Id, number>();
 
   for (const workout of appState.workouts) {
@@ -102,10 +109,7 @@ export function sessionProgress(
   });
 }
 
-export function nextPlannedRoutine(
-  appState: ScheduleState & Pick<AppState, "workouts">,
-  iso: IsoDate,
-): Routine | null {
+export function nextPlannedRoutine(appState: ScheduleProgress, iso: IsoDate): Routine | null {
   const next = sessionProgress(appState, iso).find((session) => !session.completed);
 
   return next?.routine ?? null;

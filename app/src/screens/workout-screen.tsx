@@ -4,12 +4,10 @@ import type { MaterialColors } from "../components/compose";
 import { loadPlates } from "../domain/plates";
 import { useAppState } from "../data/store";
 import { setNotes } from "../data/actions";
-import { count, sessionDate, workoutDate } from "../domain/format";
+import { count } from "../domain/format";
 import { useState } from "react";
 import {
   Column,
-  RNHostView,
-  FlowRow,
   Icon,
   IconButton,
   Row,
@@ -28,19 +26,9 @@ import {
   semantics,
   verticalScroll,
 } from "../components/layout";
-import {
-  Action,
-  Caption,
-  Choices,
-  Divider,
-  Field,
-  Heading,
-  Page,
-  Panel,
-  SectionTitle,
-} from "../components/ui";
+import { Action, Caption, Divider, Field, Heading, Page, Panel } from "../components/ui";
 import { SetCounters } from "../components/set-counters";
-import { WeekStrip } from "../components/week-strip";
+import { TrainingHome } from "./training-home";
 import {
   NAMES,
   ROUTINE,
@@ -54,6 +42,7 @@ import {
 
 export interface WorkoutProps {
   onStart: () => void;
+  onPlan: (path: string) => void;
   onLog: (lift: Lift, index: number, reps: number | null) => void;
   onWeight: (lift: Lift) => void;
   onTools: (lift: Lift) => void;
@@ -96,6 +85,7 @@ interface ExerciseCardProps extends ExerciseActions {
 
 export function WorkoutScreen({
   onStart,
+  onPlan,
   onLog,
   onWeight,
   onTools,
@@ -110,16 +100,11 @@ export function WorkoutScreen({
   const logged = useAppState((s) => (s.active ? loggedSets(s.active) : 0));
   const total = useAppState((s) => (s.active ? totalSets(s.active) : 0));
   const settingsUnit = useAppState((s) => s.settings.unit);
-  const history = useAppState((s) => s.history);
-  const plans = useAppState((s) => s.plans);
-  const next = useAppState((s) => s.next);
-  const onboarded = useAppState((s) => s.onboarded);
   const c = useMaterialColors();
   const [editing, setEditing] = useState<EditingSet | null>(null);
   const [showNotes, setShowNotes] = useState(false);
   const [quick, setQuick] = useState(false);
   const exercises = useAppState((s) => (quick ? s.active?.exercises : undefined));
-  const active = id !== undefined;
 
   const editingReps = useAppState((s) =>
     editing
@@ -132,110 +117,58 @@ export function WorkoutScreen({
     setEditing(null);
   };
 
+  if (!id || !kind || startedAt === undefined) {
+    return (
+      <TrainingHome
+        onStart={onStart}
+        onPlan={onPlan}
+        onWeight={onWeight}
+        onSwitch={onSwitch}
+        onUnit={onUnit}
+        onSetup={onSetup}
+      />
+    );
+  }
+
   return (
     <>
-      <Page key={id ?? "next-workout"}>
-        {active && startedAt !== undefined ? (
-          <Column verticalArrangement={{ spacedBy: 8 }}>
-            <FlowRow
-              modifiers={[fillMaxWidth()]}
-              horizontalArrangement="spaceBetween"
-              verticalArrangement={{ spacedBy: 4 }}
-            >
-              <Caption>{workoutDate(startedAt)}</Caption>
-              <Text color={c.primary} style={{ typography: "labelLarge" }}>
-                {logged} / {total} sets
-              </Text>
-            </FlowRow>
-            <LinearProgressIndicator progress={logged / total} modifiers={[fillMaxWidth()]} />
-          </Column>
-        ) : null}
-        {!onboarded ? (
-          <Panel>
-            <SectionTitle>Set your starting weights</SectionTitle>
-            <Choices
-              values={[
-                { value: "lb", label: "Pounds" },
-                { value: "kg", label: "Kilograms" },
-              ]}
-              value={settingsUnit}
-              onChange={onUnit}
-            />
-            <Action onPress={onSetup} secondary>
-              Set up my 5×5
-            </Action>
-          </Panel>
-        ) : null}
-        {!active ? (
-          <Panel>
-            <Row
-              modifiers={[fillMaxWidth()]}
-              horizontalArrangement="spaceBetween"
-              verticalAlignment="center"
-            >
-              <Column verticalArrangement={{ spacedBy: 4 }}>
-                <Caption>Next workout</Caption>
-                <Heading large>Workout {next}</Heading>
-              </Column>
-              <TextButton onClick={onSwitch}>
-                <Text>Switch A / B</Text>
-              </TextButton>
-            </Row>
-            <Divider />
-            {ROUTINE[next].map((lift) => (
-              <Row
-                key={lift}
-                modifiers={[fillMaxWidth()]}
-                horizontalArrangement="spaceBetween"
-                verticalAlignment="center"
-              >
-                <Column modifiers={[weight(1)]} verticalArrangement={{ spacedBy: 2 }}>
-                  <SectionTitle>{NAMES[lift]}</SectionTitle>
-                  <Caption>{lift === "deadlift" ? "1 × 5" : "5 × 5"} reps</Caption>
-                </Column>
-                <TextButton
-                  onClick={() => onWeight(lift)}
-                  modifiers={[
-                    semantics({
-                      contentDescription: `Edit ${NAMES[lift]} weight`,
-                    }),
-                  ]}
-                >
-                  <Text style={{ typography: "titleMedium", fontWeight: "600" }}>
-                    {formatWeight(plans[lift].weight)} {settingsUnit}
-                  </Text>
-                </TextButton>
-              </Row>
-            ))}
-            <Action onPress={onStart}>Start workout {next}</Action>
-          </Panel>
-        ) : null}
-        {!active ? <WeekStrip history={history} /> : null}
-        {active ? (
-          <TextButton onClick={() => setQuick(!quick)}>
-            <Text>{quick ? "Detailed view" : "Quick log"}</Text>
-          </TextButton>
-        ) : null}
+      <Page key={id}>
+        <Column verticalArrangement={{ spacedBy: 8 }}>
+          <Row
+            modifiers={[fillMaxWidth()]}
+            horizontalArrangement="spaceBetween"
+            verticalAlignment="center"
+          >
+            <TextButton onClick={() => setQuick(!quick)}>
+              <Text>{quick ? "Detailed view" : "Quick log"}</Text>
+            </TextButton>
+            <Text color={c.primary} style={{ typography: "labelLarge" }}>
+              {logged} / {total} sets
+            </Text>
+          </Row>
+          <LinearProgressIndicator progress={logged / total} modifiers={[fillMaxWidth()]} />
+        </Column>
         {quick && exercises ? (
-          <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth()]}>
-            <QuickLog
-              exercises={exercises.map((e) => ({
-                name: NAMES[e.lift],
-                sets: e.sets.map((reps) => ({
-                  label: `${formatWeight(e.weight)} ${settingsUnit} × ${reps ?? 5}`,
-                  done: reps !== null,
-                })),
-                onPress: (index) => {
-                  if (e.sets[index] === null) {
-                    onLog(e.lift, index, 5);
-                  } else {
-                    setEditing({ lift: e.lift, index });
-                  }
-                },
-              }))}
-            />
-          </RNHostView>
-        ) : active && kind ? (
+          <QuickLog
+            exercises={exercises.map((e) => ({
+              name: NAMES[e.lift],
+              target: formatWeight(e.weight) + " " + settingsUnit + " × 5",
+              sets: e.sets.map((reps) => ({
+                label: `${formatWeight(e.weight)} ${settingsUnit} × ${reps ?? 5}`,
+                done: reps !== null,
+                result: reps === 5 ? "✓" : String(reps) + "/5",
+                missed: reps !== null && reps < 5,
+              })),
+              onPress: (index) => {
+                if (e.sets[index] === null) {
+                  onLog(e.lift, index, 5);
+                } else {
+                  setEditing({ lift: e.lift, index });
+                }
+              },
+            }))}
+          />
+        ) : (
           <ActiveExercises
             kind={kind}
             onWeight={onWeight}
@@ -243,30 +176,8 @@ export function WorkoutScreen({
             onLog={onLog}
             onEdit={setEditing}
           />
-        ) : null}
-        {active ? (
-          <WorkoutNotes onDiscard={onDiscard} showNotes={showNotes} setShowNotes={setShowNotes} />
-        ) : (
-          <>
-            {history[0] ? (
-              <>
-                <SectionTitle>Last workout</SectionTitle>
-                <Panel>
-                  <SectionTitle>Workout {history[0].kind}</SectionTitle>
-                  <Caption>
-                    {sessionDate(history[0])} · {count(loggedSets(history[0]), "set")}
-                  </Caption>
-                  <Caption>
-                    {history[0].exercises
-                      .map((e) => `${NAMES[e.lift]} ${formatWeight(e.weight)} ${history[0].unit}`)
-                      .join(" · ")}
-                  </Caption>
-                </Panel>
-              </>
-            ) : null}
-            {history.length === 0 ? <Caption>Alternate A and B, three days a week.</Caption> : null}
-          </>
         )}
+        <WorkoutNotes onDiscard={onDiscard} showNotes={showNotes} setShowNotes={setShowNotes} />
       </Page>
       {editing ? (
         <EditSetSheet
@@ -287,7 +198,7 @@ function WorkoutNotes({ onDiscard, showNotes, setShowNotes }: WorkoutNotesProps)
 
   return (
     <Column verticalArrangement={{ spacedBy: 8 }}>
-      <Caption>Tap + to log a set. Tap it again to edit.</Caption>
+      <Caption>Tap a set to log it. Tap again to edit.</Caption>
       <Divider />
       <Row modifiers={[fillMaxWidth()]} horizontalArrangement="spaceBetween">
         <TextButton onClick={() => setShowNotes(!showNotes)}>
@@ -335,7 +246,7 @@ function ExerciseCard({ lift, onWeight, onTools, onLog, onEdit }: ExerciseCardPr
   const done = e.sets.every((r) => r !== null);
 
   return (
-    <Panel>
+    <Panel compact>
       <Row
         modifiers={[fillMaxWidth()]}
         horizontalArrangement="spaceBetween"
@@ -376,11 +287,9 @@ function ExerciseCard({ lift, onWeight, onTools, onLog, onEdit }: ExerciseCardPr
             : `Your plates can't load ${formatWeight(e.weight)} ${unit}.`}
         </Caption>
       ) : null}
-      <Caption>
-        {last && previousUnit
-          ? `Last: ${formatWeight(last.weight)} ${previousUnit} · ${last.sets.map((r) => r ?? "–").join("/")}`
-          : "No previous session"}
-      </Caption>
+      {last && previousUnit ? (
+        <Caption>{`Last: ${formatWeight(last.weight)} ${previousUnit} · ${last.sets.map((r) => r ?? "–").join("/")}`}</Caption>
+      ) : null}
     </Panel>
   );
 }

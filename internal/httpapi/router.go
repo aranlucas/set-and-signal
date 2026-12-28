@@ -91,6 +91,7 @@ func Router(s *Server) http.Handler {
 
 	r.Get("/api/ai/status", s.aiStatus)
 	r.Post("/api/ai/next-workout", s.postAINextWorkout)
+	r.Post("/api/ai/program", s.postAIProgram)
 
 	// Shared sign-in and Protected Resource Metadata (MCP / Grok discovery).
 	if s.OAuth != nil {

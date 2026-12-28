@@ -135,7 +135,7 @@ export function initialState(unit: Unit = "lb"): AppState {
       haptics: true,
       keepAwake: true,
       restAlerts: false,
-      theme: "system",
+      theme: "dark",
     },
     active: null,
     history: [],
@@ -212,14 +212,20 @@ export function logSet(
 
   const wasLogged = exercise.sets[index] !== null;
 
+  const active = {
+    ...session,
+    exercises: session.exercises.map((e) =>
+      e.lift === lift ? { ...e, sets: e.sets.map((r, i) => (i === index ? reps : r)) } : e,
+    ),
+  };
+
+  if (active.exercises.every((e) => !e.sets.includes(null))) {
+    return { ...state, active, rest: null };
+  }
+
   return {
     ...state,
-    active: {
-      ...session,
-      exercises: session.exercises.map((e) =>
-        e.lift === lift ? { ...e, sets: e.sets.map((r, i) => (i === index ? reps : r)) } : e,
-      ),
-    },
+    active,
     rest:
       reps !== null &&
       (!wasLogged ||

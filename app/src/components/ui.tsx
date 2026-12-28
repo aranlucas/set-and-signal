@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import {
   Button,
@@ -18,6 +18,7 @@ import {
   useNativeState,
 } from "./compose";
 import { fillMaxWidth, paddingAll, weight, semantics } from "./layout";
+import { TRAIN_WIDTH } from "./dimensions";
 import { roundedClip } from "./modifiers";
 
 interface ChildrenProps {
@@ -26,6 +27,7 @@ interface ChildrenProps {
 
 interface PanelProps extends ChildrenProps {
   highlighted?: boolean;
+  compact?: boolean;
 }
 
 interface HeadingProps extends ChildrenProps {
@@ -70,27 +72,34 @@ interface FieldProps {
 const MAX_CONTENT_WIDTH = 640;
 
 /** Horizontal inset that keeps content in a centred column of at most 640 dp. */
-export function useContentInset() {
+export function useContentInset(wide = false) {
   const { width } = useWindowDimensions();
 
-  return Math.max(16, Math.round((width - MAX_CONTENT_WIDTH) / 2));
+  return Math.max(
+    wide ? 24 : 16,
+    Math.round((width - (wide ? TRAIN_WIDTH : MAX_CONTENT_WIDTH)) / 2),
+  );
 }
 
-export function Page({ children }: ChildrenProps) {
-  const inset = useContentInset();
+interface PageProps extends ChildrenProps {
+  wide?: boolean;
+}
+
+export function Page({ children, wide = false }: PageProps) {
+  const inset = useContentInset(wide);
 
   return (
     <LazyColumn
       modifiers={[weight(1), fillMaxWidth()]}
-      contentPadding={{ start: inset, end: inset, top: 8, bottom: 24 }}
-      verticalArrangement={{ spacedBy: 10 }}
+      contentPadding={{ start: inset, end: inset, top: wide ? 28 : 8, bottom: 24 }}
+      verticalArrangement={{ spacedBy: wide ? 18 : 10 }}
     >
       {children}
     </LazyColumn>
   );
 }
 
-export function Panel({ children, highlighted = false }: PanelProps) {
+export function Panel({ children, highlighted = false, compact = false }: PanelProps) {
   const c = useMaterialColors();
 
   return (
@@ -100,7 +109,10 @@ export function Panel({ children, highlighted = false }: PanelProps) {
         containerColor: highlighted ? c.primaryContainer : c.surfaceContainerLow,
       }}
     >
-      <Column modifiers={[paddingAll(16), fillMaxWidth()]} verticalArrangement={{ spacedBy: 12 }}>
+      <Column
+        modifiers={[paddingAll(compact ? 12 : 16), fillMaxWidth()]}
+        verticalArrangement={{ spacedBy: compact ? 6 : 12 }}
+      >
         {children}
       </Column>
     </Card>
@@ -224,7 +236,7 @@ export function Field({
   maxLength,
 }: FieldProps) {
   const text = useNativeState(value);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (text.get() !== value) {
       text.set(value);
     }

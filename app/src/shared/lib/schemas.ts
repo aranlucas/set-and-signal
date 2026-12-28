@@ -167,6 +167,8 @@ const activeWorkout = v.object({
   bw: v.nullable(finiteNumber),
   cur: nonNegativeNumber,
   entries: v.array(activeEntry),
+  note: v.optional(v.string()),
+  restUntil: v.optional(nonNegativeNumber),
   sessionPlan: v.optional(sessionPlan),
 });
 
@@ -246,6 +248,7 @@ const dayPlanEntry = v.union([
 
 export const appState = v.object({
   fivefoldNext: v.optional(v.picklist(["A", "B"])),
+  fivefoldDays: v.optional(v.array(v.picklist([0, 1, 2, 3, 4, 5, 6]))),
   unit,
   restSec: finiteNumber,
   sound: v.boolean(),
@@ -277,6 +280,14 @@ export const appState = v.object({
 
 /** Local drafts and server sync can contain a partial current state. */
 export const appStatePatch = v.partial(appState);
+
+// Train only needs the schedule and completion keys, not every logged set.
+export const trainingOverview = v.partial(
+  v.object({
+    ...v.pick(appState, ["routines", "week", "dayPlan", "fivefoldDays"]).entries,
+    workouts: v.array(v.pick(workout, ["d", "routineId"])),
+  }),
+);
 
 const userSchema = v.object({
   id,

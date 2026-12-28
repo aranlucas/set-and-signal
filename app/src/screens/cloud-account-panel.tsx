@@ -15,8 +15,13 @@ import {
 import { shareTrainingFile } from "../data/exports";
 import { notify } from "../data/notices";
 
-export function CloudAccountPanel() {
+interface AccountPanelProps {
+  compact?: boolean;
+}
+
+export function CloudAccountPanel({ compact = false }: AccountPanelProps) {
   const cloud = useCloud();
+  const [expanded, expand] = useState(!compact);
 
   const [base, setBase] = useState<string>(() => {
     const configured: unknown = process.env.EXPO_PUBLIC_API_URL;
@@ -27,7 +32,7 @@ export function CloudAccountPanel() {
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
-  const uid = cloud.user?.id;
+  const uid = expanded ? cloud.user?.id : undefined;
   useEffect(() => {
     let alive = true;
 
@@ -64,17 +69,32 @@ export function CloudAccountPanel() {
       .finally(() => setBusy(false));
   };
 
+  const syncStatus =
+    cloud.phase === "saved" && !cloud.pending
+      ? "Training synchronized"
+      : cloud.phase === "loading"
+        ? "Loading training data…"
+        : `${cloud.phase === "saved" ? "saving" : cloud.phase} · ${cloud.pending} pending edits`;
+
+  if (cloud.user && !expanded) {
+    return (
+      <>
+        <Heading>{cloud.user.name}</Heading>
+        <Caption>{syncStatus}</Caption>
+        <Action secondary onPress={() => expand(true)}>
+          Manage account
+        </Action>
+      </>
+    );
+  }
+
   return (
     <>
       <Heading>{cloud.user ? cloud.user.name : "Your training account"}</Heading>
       {cloud.user ? (
         <>
           <Caption>{cloud.base}</Caption>
-          <Caption>
-            {cloud.phase === "saved"
-              ? "Training synchronized"
-              : `${cloud.phase} · ${cloud.pending} pending edits`}
-          </Caption>
+          <Caption>{syncStatus}</Caption>
           <Action disabled={busy} onPress={() => run(retryCloud)}>
             Sync now
           </Action>
@@ -139,6 +159,11 @@ export function CloudAccountPanel() {
           <Action subtle disabled={busy} onPress={() => run(signOut)}>
             Sign out
           </Action>
+          {compact ? (
+            <Action subtle onPress={() => expand(false)}>
+              Done
+            </Action>
+          ) : null}
         </>
       ) : (
         <>

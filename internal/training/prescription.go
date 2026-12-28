@@ -262,7 +262,7 @@ func prescriptionDecision(kind string) string {
 func SessionPrescription(view TrainingData, iso string) MCPDayPrescription {
 	today := Day(view, iso)
 	unit := view.Unit
-	out := MCPDayPrescription{Iso: today.Iso, Unit: unit, Rest: today.Rest, Sessions: []MCPSessionPrescription{}}
+	out := MCPDayPrescription{Iso: today.Iso, Unit: unit, Rest: today.Rest, Fivefold: today.Fivefold, Sessions: []MCPSessionPrescription{}}
 	for _, session := range today.Sessions {
 		routine := *session.Routine
 		row := MCPSessionPrescription{

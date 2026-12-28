@@ -4,6 +4,7 @@ import { count } from "../domain/format";
 import { PLATE_SIZES } from "../domain/plates";
 import { useAppState } from "../data/store";
 import { version } from "../../package.json";
+import { Switch } from "@expo/ui";
 import { useState } from "react";
 import { useWindowDimensions } from "react-native";
 import {
@@ -12,7 +13,6 @@ import {
   FlowRow,
   FilledTonalButton,
   Row,
-  Switch,
   Text,
   TextButton,
   ModalBottomSheet,
@@ -24,7 +24,6 @@ import {
   semantics,
   fillMaxWidth,
   paddingAll,
-  toggleable,
   verticalScroll,
   weight,
   width,
@@ -137,7 +136,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
                   </Text>
                 </ListItem.HeadlineContent>
                 <ListItem.SupportingContent>
-                  <Text>{row.detail}</Text>
+                  <Text
+                    color={c.onSurfaceVariant}
+                    style={{ typography: "bodyMedium", fontWeight: "400" }}
+                  >
+                    {row.detail}
+                  </Text>
                 </ListItem.SupportingContent>
                 <ListItem.TrailingContent>
                   <Text color={c.primary} style={{ typography: "labelLarge" }}>
@@ -170,23 +174,11 @@ export function SettingsScreen(props: SettingsScreenProps) {
 }
 
 function SettingSwitch({ label, detail, value, onChange }: SettingSwitchProps) {
-  // Material pattern: the whole row is one switch target for touch and TalkBack.
   return (
-    <Row
-      modifiers={[
-        fillMaxWidth(),
-        defaultMinSize({ minHeight: 48 }),
-        toggleable(value, () => onChange(!value), { role: "switch" }),
-      ]}
-      horizontalArrangement={{ spacedBy: 12 }}
-      verticalAlignment="center"
-    >
-      <Column modifiers={[weight(1)]} verticalArrangement={{ spacedBy: 4 }}>
-        <SectionTitle>{label}</SectionTitle>
-        <Caption>{detail}</Caption>
-      </Column>
-      <Switch value={value} />
-    </Row>
+    <Column modifiers={[fillMaxWidth()]}>
+      <Switch label={label} value={value} onValueChange={onChange} />
+      <Caption>{detail}</Caption>
+    </Column>
   );
 }
 

@@ -108,7 +108,10 @@ func (s *Server) getRoutinesTool(ctx context.Context, _ *mcp.CallToolRequest, _ 
 	if err != nil {
 		return nil, training.MCPRoutinesOutput{}, errors.New("server error")
 	}
-	return nil, training.MCPRoutinesOutput{Routines: view.Routines}, nil
+	return nil, training.MCPRoutinesOutput{
+		Routines: view.Routines, Unit: view.Unit, Week: view.Week,
+		FivefoldDays: view.FivefoldDays, FivefoldNext: view.FivefoldNext,
+	}, nil
 }
 
 func (s *Server) previewProgramTool(ctx context.Context, _ *mcp.CallToolRequest, input training.MCPPreviewProgramInput) (*mcp.CallToolResult, training.MCPProgramPreview, error) {
@@ -475,6 +478,9 @@ func (s *Server) mcpTrainingDigestFor(uid string, input training.MCPDateInput) (
 		iso = training.TodayISO(tz, time.Now())
 	}
 	today := training.Day(view, iso)
+	if today.Fivefold != nil && len(today.Sessions) == 0 {
+		return training.MCPTrainingDigest{}, errors.New("5×5 is scheduled but the workout details have not synced yet")
+	}
 	if today.Rest || len(today.Sessions) == 0 {
 		return training.MCPTrainingDigest{}, errors.New("rest day — nothing scheduled")
 	}
@@ -498,7 +504,7 @@ func (s *Server) buildMCPServer() *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{Name: "search_exercises", Description: "Search the exercise catalog and custom exercises by name, muscle, or equipment. Use returned ids in set_program.", Annotations: &read}, s.searchExercisesTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_today", Description: "Resolve today's or a supplied ISO date to ordered sessions (each with its own routine), override, weekday slots, or rest day. Planned weights are filled from history so a logged lift is not prescribed at 0.", Annotations: &read}, s.getTodayTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_training_digest", Description: "Build the compact training-log digest used for coaching. Returns every session for the day with its own exercise list; entries include the next working weight when history exists.", Annotations: &read}, s.getTrainingDigestTool)
-	mcp.AddTool(srv, &mcp.Tool{Name: "get_routines", Description: "List the caller's routines with their exercise entries.", Annotations: &read}, s.getRoutinesTool)
+	mcp.AddTool(srv, &mcp.Tool{Name: "get_routines", Description: "Read routines, unit, weekly schedule and separate 5×5 rotation days. Use get_today for date overrides.", Annotations: &read}, s.getRoutinesTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "preview_program", Description: "Validate and preview a program change; pass its revision as expectedRevision to set_program.", Annotations: &read}, s.previewProgramTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "set_program", Description: "Create or update a full training program. Week values are ordered session lists per weekday. Preview first and pass its revision as expectedRevision for a guarded apply.", Annotations: &write}, s.setProgramTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "add_day_session", Description: "Append one routine as a session on a specific ISO date via day override, without replacing the weekly template. Use this to pin an extra workout onto an existing rehab or training day.", Annotations: &write}, s.addDaySessionTool)
@@ -509,6 +515,7 @@ func (s *Server) buildMCPServer() *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_workouts", Description: "List raw completed workouts newest first.", Annotations: &read}, s.getWorkoutsTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "log_workout", Description: "Append one completed workout object in the web app's stored shape. Working sets on loaded lifts need a weight greater than 0. Progression stays keyed to routineId.", Annotations: &workoutWrite}, s.logWorkoutTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "log_exercise_sets", Description: "Log one exercise's working sets (exercise id, date, [{w, r, done}]). Updates the source routine's working weight. Supply a distinct workoutId for each separate session of the same routine on a date; reuse it for subsequent exercises or corrections. Without workoutId, updates the latest workout for that date and routine.", Annotations: &workoutWrite}, s.logExerciseSetsTool)
+	mcp.AddTool(srv, &mcp.Tool{Name: "draft_program", Description: "Draft one workout or a weekly plan without saving. Sends your request and optional routine and recent sets to the configured AI provider. Requires ZEROROUTER_API_KEY. Review first; a week passed to set_program replaces the weekly schedule.", Annotations: &openWorldRead}, s.draftProgramTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "next_workout_suggestion", Description: "Suggest a workout from a server-built training digest (requires ZEROROUTER_API_KEY).", Annotations: &openWorldRead}, s.nextWorkoutSuggestionTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_strength_progress", Description: "Return the estimated one-rep-max trend and best source set for an exercise.", Annotations: &read}, s.getStrengthProgressTool)
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_muscle_balance", Description: "Summarize recent muscle loading; days accepts 0, 7, 30, or 90 and defaults to 30.", Annotations: &read}, s.getMuscleBalanceTool)

@@ -2,33 +2,9 @@
 import type { TFunction } from "i18next";
 import { i18n } from "@/i18n/i18n";
 import { LANGUAGES, normalizeLanguage } from "@/i18n/languages";
-import type { Unit, Weekday } from "@/shared/lib/types";
+import type { Unit } from "@/shared/lib/types";
 
-const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
-
-export const weekdayOf = (date: Date): Weekday => WEEKDAYS[date.getDay()] ?? 0;
-
-export const weekdayFromNumber = (value: number): Weekday | null =>
-  WEEKDAYS.find((weekday) => weekday === value) ?? null;
-
-export const todayISO = (): string => {
-  const date = new Date();
-
-  return (
-    date.getFullYear() +
-    "-" +
-    String(date.getMonth() + 1).padStart(2, "0") +
-    "-" +
-    String(date.getDate()).padStart(2, "0")
-  );
-};
-
-export const isoOf = (date: Date): string =>
-  date.getFullYear() +
-  "-" +
-  String(date.getMonth() + 1).padStart(2, "0") +
-  "-" +
-  String(date.getDate()).padStart(2, "0");
+export { isoOf, todayISO, weekdayFromNumber, weekdayOf } from "@/shared/lib/dates.js";
 
 const currentLocale = (): string =>
   LANGUAGES[normalizeLanguage(i18n.resolvedLanguage || i18n.language)].locale;

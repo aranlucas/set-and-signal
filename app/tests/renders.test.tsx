@@ -222,7 +222,11 @@ it("records compiled component invocations for the 10,000-session interaction ba
       hasText("10000 saved workouts");
       expect(
         currentRenderer().container.queryAll((node) => node.type === "LazyColumn.Item"),
-      ).toHaveLength(10_000);
+      ).toHaveLength(30);
+      await press("Show older workouts");
+      expect(
+        currentRenderer().container.queryAll((node) => node.type === "LazyColumn.Item"),
+      ).toHaveLength(60);
     }
 
     if (tab === "Progress") {
@@ -275,14 +279,8 @@ it("records compiled component invocations for the 10,000-session interaction ba
   hasText("Standard gym");
   await openRow("Plates");
 
-  const plateToggle = host(
-    "Row",
-    (node) =>
-      text(node).startsWith("Count my plates") &&
-      Boolean(hostProps(node).modifiers?.some((entry) => entry.name === "toggleable")),
-  );
-
-  await interact(() => modifierAction(plateToggle, "toggleable", 1)());
+  const plateToggle = host("Switch", (node) => hostProps(node).label === "Count my plates");
+  await interact(() => hostCallback(plateToggle, "onValueChange")(true));
   await measure("plates-step", () =>
     interact(() =>
       click(
@@ -481,7 +479,7 @@ it("records compiled component invocations for the 10,000-session interaction ba
         "byComponent": {
           "ActiveExercises": 1,
           "AppBar": 1,
-          "Caption": 8,
+          "Caption": 7,
           "Divider": 1,
           "ExerciseCard": 3,
           "ExternalSync": 1,
@@ -492,22 +490,22 @@ it("records compiled component invocations for the 10,000-session interaction ba
           "WorkoutNotes": 1,
           "WorkoutScreen": 1,
         },
-        "total": 25,
+        "total": 24,
       },
       "tab-history": {
         "byComponent": {
           "AppBar": 1,
           "AppNavigation": 1,
           "AppShell": 1,
-          "Caption": 10001,
+          "Caption": 31,
           "Choices": 1,
-          "Divider": 10000,
+          "Divider": 30,
           "HistoryContent": 1,
           "HistoryScreen": 1,
-          "Panel": 10000,
-          "SectionTitle": 10000,
+          "Panel": 30,
+          "SectionTitle": 30,
         },
-        "total": 40007,
+        "total": 127,
       },
       "tab-progress": {
         "byComponent": {
@@ -543,7 +541,7 @@ it("records compiled component invocations for the 10,000-session interaction ba
           "AppBar": 1,
           "AppNavigation": 1,
           "AppShell": 1,
-          "Caption": 8,
+          "Caption": 7,
           "Divider": 1,
           "ExerciseCard": 3,
           "Page": 1,
@@ -552,7 +550,7 @@ it("records compiled component invocations for the 10,000-session interaction ba
           "WorkoutNotes": 1,
           "WorkoutScreen": 1,
         },
-        "total": 25,
+        "total": 24,
       },
       "tools-inexact": {
         "byComponent": {

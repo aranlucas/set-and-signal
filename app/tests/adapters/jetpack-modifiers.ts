@@ -44,3 +44,7 @@ export const selectableGroup = createModifier("selectableGroup");
 const modifierPresets = { RoundedCorner: createModifier("RoundedCorner") };
 
 export { modifierPresets as "Shapes" };
+
+export const selectable = createModifier("selectable");
+
+export const testID = createModifier("testID");

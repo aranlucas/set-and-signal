@@ -22,11 +22,11 @@ export type WorkoutWidgetProps = {
 const WorkoutWidget = (props: WorkoutWidgetProps, env: WidgetEnvironment) => {
   "widget";
   const dark = env.colorScheme === "dark";
-  const surface = dark ? "#1B211E" : "#EAF0EB";
-  const text = dark ? "#DEE4DF" : "#171D1A";
-  const muted = dark ? "#BFC9C2" : "#404944";
-  const accent = dark ? "#8BD6B4" : "#216B53";
-  const track = dark ? "#304A3F" : "#BFE3D1";
+  const surface = dark ? "#202125" : "#F3F3F4";
+  const text = dark ? "#F8F7F5" : "#212226";
+  const muted = dark ? "#B8B9C0" : "#5B5C62";
+  const accent = dark ? "#FF934F" : "#A53E06";
+  const track = dark ? "#3E4046" : "#DDDDDF";
 
   return (
     <Column

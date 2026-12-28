@@ -1,3 +1,4 @@
+import { Share } from "react-native";
 import { File, Paths } from "expo-file-system";
 
 export const demo = false;
@@ -25,4 +26,16 @@ export function listenRoute(_listener: () => void) {
 
 export function writeGuest(_raw: string, _expected?: string | null) {
   return false;
+}
+
+export function mcpEndpoint(base: string) {
+  return base ? base + "/mcp" : "";
+}
+
+export const shareLabel = "Share";
+
+export async function sharePlannerText(message: string) {
+  await Share.share({ message });
+
+  return "";
 }

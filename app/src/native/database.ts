@@ -1,6 +1,7 @@
 import initialize from "sql.js";
 import wasm from "sql.js/dist/sql-wasm-browser.wasm?url";
 import type { StorageDatabase } from "../data/storage";
+import { decodeImage, encodeImage } from "./database-image";
 
 const sql = await initialize({ locateFile: () => wasm });
 
@@ -12,10 +13,7 @@ export function openDatabaseSync(name: string): StorageDatabase {
   const key = (import.meta.env.VITE_DEMO === "1" ? "demo:" : "training:") + name;
   let saved = localStorage.getItem(key);
 
-  const open = () =>
-    new sql.Database(
-      saved ? Uint8Array.from(atob(saved), (char) => char.codePointAt(0) ?? 0) : undefined,
-    );
+  const open = () => new sql.Database(saved ? decodeImage(saved) : undefined);
 
   let db = open();
   let writing = false;
@@ -35,14 +33,7 @@ export function openDatabaseSync(name: string): StorageDatabase {
 
     try {
       task();
-      const bytes = db.export();
-      const parts: string[] = [];
-
-      for (let i = 0; i < bytes.length; i += 8192) {
-        parts.push(String.fromCodePoint(...bytes.subarray(i, i + 8192)));
-      }
-
-      const next = btoa(parts.join(""));
+      const next = encodeImage(db.export());
       localStorage.setItem(key, next);
       saved = next;
     } catch (error) {

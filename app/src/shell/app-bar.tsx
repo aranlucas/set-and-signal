@@ -1,4 +1,5 @@
-import { BackIcon } from "../components/icons";
+import { browserAccount } from "../data/account-session";
+import { BackIcon, TrainIcon } from "../components/icons";
 import { useWindowDimensions } from "react-native";
 import {
   Button,
@@ -25,6 +26,8 @@ interface AppBarProps {
   undo: UndoSet | null;
   setUndo: (undo: UndoSet | null) => void;
   finish: () => void;
+  topNavigation: boolean;
+  planner: boolean;
 }
 
 export function AppBar({
@@ -35,6 +38,8 @@ export function AppBar({
   undo,
   setUndo,
   finish,
+  topNavigation,
+  planner,
 }: AppBarProps) {
   const c = useMaterialColors();
   const activeId = useAppState((s) => s.active?.id);
@@ -50,6 +55,12 @@ export function AppBar({
   const { width, fontScale } = useWindowDimensions();
   // Reserve room for both actions so logging a set doesn't move the title.
   const stackActions = width / fontScale < 300;
+
+  const home = !active && tab === "Train";
+
+  if ((home && topNavigation) || (planner && !active)) {
+    return null;
+  }
 
   const workoutActions =
     active && tab === "Train" ? (
@@ -69,7 +80,7 @@ export function AppBar({
           onClick={finish}
           enabled={canFinish}
           // Filled actions need the app bar's 16 dp edge, not the 4 dp icon inset.
-          modifiers={[padding(0, 0, 12, 0)]}
+          modifiers={browserAccount ? [] : [padding(0, 0, 12, 0)]}
         >
           <Text>Finish</Text>
         </Button>
@@ -83,9 +94,12 @@ export function AppBar({
         colors={{ containerColor: c.background }}
       >
         <TopAppBar.Title>
-          <Text style={{ typography: "titleLarge", fontWeight: "600" }}>
-            {appBarTitle(tab, selected, kind)}
-          </Text>
+          <Row horizontalArrangement={{ spacedBy: 10 }} verticalAlignment="center">
+            {home ? <Icon source={TrainIcon} tint={c.primary} size={26} /> : null}
+            <Text style={{ typography: "titleLarge", fontWeight: "700" }}>
+              {appBarTitle(tab, selected, kind)}
+            </Text>
+          </Row>
         </TopAppBar.Title>
         {selected ? (
           <TopAppBar.NavigationIcon>

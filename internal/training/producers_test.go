@@ -33,6 +33,45 @@ func TestResolveTodayTypedHonorsOverrideAndWeeklyFallback(t *testing.T) {
 	}
 }
 
+func TestFivefoldRemindersFollowRotationAndCoexistWithWeeklySlots(t *testing.T) {
+	const mon = "2026-12-28"
+	view := TrainingData{
+		FivefoldDays: []int{1, 3, 5},
+		FivefoldNext: "B",
+		Routines: []MCPRoutine{
+			{ID: "fivefold-A", Prog: new("fivefold")},
+			{ID: "fivefold-B", Prog: new("fivefold")},
+			{ID: "mobility"},
+		},
+		Week:    WeekSchedule{"1": {{RoutineID: "mobility"}}},
+		DayPlan: DayPlanMap{"2027-01-01": {Rest: true}},
+	}
+	got := Day(view, mon)
+	if got.Rest || got.Fivefold == nil || got.Fivefold.Kind != "B" || got.Fivefold.Completed ||
+		len(got.Sessions) != 2 || got.Sessions[0].RoutineID != "fivefold-B" ||
+		got.Sessions[1].RoutineID != "mobility" || len(got.WeekSlots) != 1 {
+		t.Fatalf("regular day = %#v", got)
+	}
+	if wed := Day(view, "2026-12-30"); wed.Fivefold == nil || wed.Fivefold.Kind != "B" {
+		t.Fatalf("a missed day must not advance A/B: %#v", wed)
+	}
+	if fri := Day(view, "2027-01-01"); !fri.Rest || fri.Fivefold != nil || len(fri.Sessions) != 0 {
+		t.Fatalf("rest override = %#v", fri)
+	}
+	view.Workouts = []MCPWorkout{{D: mon, RoutineID: new("fivefold-A")}}
+	view.Week["1"] = []MCPDaySession{{RoutineID: "fivefold-A", Start: new("07:00")}}
+	got = Day(view, mon)
+	if got.Fivefold == nil || !got.Fivefold.Completed || got.Fivefold.Kind != "A" ||
+		len(got.Sessions) != 1 || Deref(got.Sessions[0].Start) != "07:00" {
+		t.Fatalf("completed day = %#v", got)
+	}
+	// A new account can schedule 5×5 before the targets have synced.
+	fresh := SessionPrescription(TrainingData{FivefoldDays: []int{1}}, mon)
+	if fresh.Rest || fresh.Fivefold == nil || fresh.Fivefold.Kind != "A" || len(fresh.Sessions) != 0 {
+		t.Fatalf("first day = %#v", fresh)
+	}
+}
+
 func TestTrainingDayReturnsMultipleSessions(t *testing.T) {
 	start := "18:00"
 	view := TrainingData{
