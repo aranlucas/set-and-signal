@@ -129,7 +129,7 @@ export function changeProfileUnit(state: AppState, unit: Unit): void {
   }
 
   if (state.plates) {
-    state.plates = defaultPlateSetup(unit);
+    state.plates = { ...defaultPlateSetup(unit), on: state.plates.on };
   }
 
   state.unit = unit;

@@ -47,13 +47,7 @@ type SessionsForProps = { unit?: Unit; workouts: WorkoutLike[] };
 
 type StallCountProps = { ok: boolean };
 
-type NextPrescriptionProps = { unit?: Unit; workouts: WorkoutLike[] };
-
-type NextPrescriptionProps2 = { prog?: PolicyId };
-
 type SyncSourceRoutineWeightsResult = { ex: ExConfig[]; prog?: PolicyId };
-
-type SyncSourceRoutineWeightsProps = { unit?: Unit; workouts: WorkoutLike[] };
 
 const reason = (
   key: TranslationMessage["key"],
@@ -135,15 +129,9 @@ export function policyFor(
   return allowedPolicies.includes(selectedPolicy) ? selectedPolicy : "off";
 }
 
-const round1 = (v: number) => Math.round(v * 10) / 10;
-
 // Snap to a loadable multiple of the step.
 function snap(v: number, step: number): number {
-  if (!(step > 0)) {
-    return round1(v);
-  }
-
-  return round1(Math.round(v / step) * step);
+  return Math.round(Math.round(v / step) * step * 100) / 100;
 }
 
 // Back off by DELOAD_FACTOR, landing on something you can actually load. Rounding to the
@@ -187,9 +175,7 @@ export function readSession(
     return {
       mode,
       goal,
-      held,
       weight,
-      best: Math.max(0, ...held),
       ok:
         goal > 0 && hasEnoughSets && held.length > 0 && held.every((duration) => duration >= goal),
     };
@@ -257,9 +243,9 @@ function stallCount(sessions: ReadonlyArray<StallCountProps>): number {
  * undefined and the caller keeps whatever the plan said.
  */
 export function nextPrescription(
-  state: NextPrescriptionProps,
+  state: SessionsForProps,
   cfg: AnyConfig & Pick<ExConfig, "id" | "sets">,
-  routine?: NextPrescriptionProps2 | null,
+  routine?: PolicyForProps | null,
 ): Prescription {
   const mode = modeOf(cfg);
   const policy = policyFor(cfg, routine, mode);
@@ -376,8 +362,10 @@ export function nextPrescription(
     const top = cfg.repsMax != null && cfg.repsMax > 0 ? cfg.repsMax : 0;
 
     if (top > 0 && goal >= top) {
-      const sets = Math.max(1, cfg.sets || last.count || 1) + 1;
-      const bottom = Math.max(1, Math.min(cfg.reps || top, top));
+      const bottom = Math.max(1, Math.min(cfg.repsMin || cfg.reps || top, top));
+      // Saving the workout and opening the next one both consult this same session.
+      const alreadyAdded = cfg.sets === (last.count ?? 0) + 1 && cfg.reps === bottom;
+      const sets = alreadyAdded ? cfg.sets : Math.max(1, cfg.sets || last.count || 1) + 1;
 
       if (sets <= MAX_BW_SETS) {
         return {
@@ -441,10 +429,17 @@ export function nextPrescription(
   }
 
   if (policy === "double") {
-    const top = cfg.reps || last.goal || 10;
+    // `reps` is the current aim and `repsMax` remembers the top of the range once the aim
+    // has moved below it (see applyPrescriptionToConfig), so the range survives each cycle.
+    const top = Math.max(cfg.repsMax ?? 0, cfg.reps || last.goal || 10);
     const bottom = Math.min(cfg.repsMin || Math.max(1, top - 2), top);
 
-    if (last.ok) {
+    // Weight goes up only when every set reached the top of the range, not merely the aim.
+    const hitTop =
+      (last.reps?.length ?? 0) >= Math.max(1, cfg.sets || 1) &&
+      (last.reps ?? []).every((count) => count >= top);
+
+    if (hitTop) {
       return {
         policy,
         kind: "up",
@@ -621,6 +616,16 @@ export function applyPrescriptionToConfig(
   }
 
   if (prescription.reps != null) {
+    // Double progression: the aim drops back to the bottom of the range after a load jump, so
+    // keep the top in `repsMax` or the next cycle would treat the bottom as the whole range.
+    if (prescription.policy === "double") {
+      next.repsMax = Math.max(cfg.repsMax ?? 0, cfg.reps ?? 0, prescription.reps);
+    }
+
+    if (isBw(cfg) && cfg.repsMax && !prescription.weight) {
+      next.repsMin = cfg.repsMin ?? cfg.reps ?? prescription.reps;
+    }
+
     next.reps = prescription.reps;
   }
 
@@ -641,7 +646,7 @@ export function applyPrescriptionToConfig(
  * touched; the rest of the routine is left as-is.
  */
 export function syncSourceRoutineWeights<T extends SyncSourceRoutineWeightsResult>(
-  state: SyncSourceRoutineWeightsProps,
+  state: SessionsForProps,
   routine: T,
   exerciseIds: readonly Id[],
 ): T {

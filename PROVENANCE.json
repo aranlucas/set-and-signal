@@ -16,5 +16,5 @@
   ],
   "method": "Selected source and tests from Unified, without imported Git histories or build artifacts. Garmin MCP remains a separate service.",
   "unifiedRepository": "https://github.com/aranlucas/set-and-signal-unified",
-  "unifiedCommit": "1a02acd71048fee2ffd966c8d35c78e0e6155584"
+  "unifiedCommit": "59f6f7d3a84e74a779a0e6fe2bb3bad72e005f9c"
 }

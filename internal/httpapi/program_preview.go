@@ -1,6 +1,9 @@
 package httpapi
 
 import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"maps"
 	"math"
@@ -8,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/aranlucas/set-and-signal/internal/training"
 	"github.com/aranlucas/set-and-signal/internal/validation"
@@ -43,16 +47,25 @@ func prepareTypedProgram(routines []training.MCPRoutineInput, week training.Week
 
 var programSlugRe = regexp.MustCompile(`[^a-z0-9]+`)
 
+// implicitRoutineID slugs ASCII names as before. A name with non-ASCII
+// characters would collapse with others to the same slug, so it gets a
+// deterministic hash of the full name appended (at most 40 bytes in total).
+func implicitRoutineID(name string) string {
+	lower := strings.ToLower(name)
+	slug := programSlugRe.ReplaceAllString(lower, "")
+	if !strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return cmp.Or(slug[:min(len(slug), 40)], "routine")
+	}
+	sum := sha256.Sum256([]byte(lower))
+	return cmp.Or(slug[:min(len(slug), 31)], "routine") + "-" + hex.EncodeToString(sum[:4])
+}
+
 // Normalization is shared by REST and MCP; field constraints live on the DTOs.
 func normalizeRoutine(input training.MCPRoutineInput) (training.MCPRoutine, error) {
 	input.Name = strings.TrimSpace(input.Name)
 	id := strings.TrimSpace(inputString(input.ID))
 	if input.ID == nil || *input.ID == "" {
-		id = programSlugRe.ReplaceAllString(strings.ToLower(input.Name), "")
-		if id == "" {
-			id = "routine"
-		}
-		id = string([]rune(id)[:min(len(id), 40)])
+		id = implicitRoutineID(input.Name)
 	}
 	input.ID = new(id)
 	input.Ex = slices.Clone(input.Ex)

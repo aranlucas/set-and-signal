@@ -26,7 +26,11 @@ if (media) {
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: "./",
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    dedupe: ["react", "react-dom"],
+    alias: { "react-native": fileURLToPath(import.meta.resolve("react-native-web")) },
+  },
   server: {
     proxy,
   },

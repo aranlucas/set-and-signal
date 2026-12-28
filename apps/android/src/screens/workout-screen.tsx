@@ -1,3 +1,4 @@
+import { QuickLog } from "../components/quick-log";
 import type { MaterialColors } from "@expo/ui/jetpack-compose";
 import { loadPlates } from "../domain/plates";
 import { useAppState } from "../data/store";
@@ -7,6 +8,7 @@ import { useState } from "react";
 import MoreIcon from "@expo/material-symbols/more_vert.xml";
 import {
   Column,
+  RNHostView,
   FlowRow,
   Icon,
   IconButton,
@@ -115,6 +117,8 @@ export function WorkoutScreen({
   const c = useMaterialColors();
   const [editing, setEditing] = useState<EditingSet | null>(null);
   const [showNotes, setShowNotes] = useState(false);
+  const [quick, setQuick] = useState(false);
+  const exercises = useAppState((s) => (quick ? s.active?.exercises : undefined));
   const active = id !== undefined;
 
   const editingReps = useAppState((s) =>
@@ -207,7 +211,31 @@ export function WorkoutScreen({
           </Panel>
         ) : null}
         {!active ? <WeekStrip history={history} /> : null}
-        {active && kind ? (
+        {active ? (
+          <TextButton onClick={() => setQuick(!quick)}>
+            <Text>{quick ? "Detailed view" : "Quick log"}</Text>
+          </TextButton>
+        ) : null}
+        {quick && exercises ? (
+          <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth()]}>
+            <QuickLog
+              exercises={exercises.map((e) => ({
+                name: NAMES[e.lift],
+                sets: e.sets.map((reps) => ({
+                  label: `${formatWeight(e.weight)} ${settingsUnit} × ${reps ?? 5}`,
+                  done: reps !== null,
+                })),
+                onPress: (index) => {
+                  if (e.sets[index] === null) {
+                    onLog(e.lift, index, 5);
+                  } else {
+                    setEditing({ lift: e.lift, index });
+                  }
+                },
+              }))}
+            />
+          </RNHostView>
+        ) : active && kind ? (
           <ActiveExercises
             kind={kind}
             onWeight={onWeight}

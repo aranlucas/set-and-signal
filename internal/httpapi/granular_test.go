@@ -580,3 +580,60 @@ func TestSetProgramBatch(t *testing.T) {
 		t.Fatalf("after merge = %v", st["routines"])
 	}
 }
+
+func TestImplicitRoutineIDs(t *testing.T) {
+	ids := map[string]string{}
+	for _, name := range []string{"Силовая", "Кардио", "Routine", "Силовая 1", "Кардио 1", "силовая", "Push Day"} {
+		ids[name] = implicitRoutineID(name)
+	}
+	if ids["Routine"] != "routine" || ids["Push Day"] != "pushday" {
+		t.Fatalf("ASCII ids changed: %v", ids)
+	}
+	if ids["Силовая"] != ids["силовая"] {
+		t.Fatalf("id is not case-insensitive like ASCII slugs: %v", ids)
+	}
+	seen := map[string]string{}
+	for name, id := range ids {
+		if name == "силовая" {
+			continue
+		}
+		if other, dup := seen[id]; dup {
+			t.Fatalf("%q and %q share id %q", name, other, id)
+		}
+		seen[id] = name
+	}
+	if got := implicitRoutineID(strings.Repeat("a", 60) + "é"); len(got) > 40 {
+		t.Fatalf("id %q longer than 40 bytes", got)
+	}
+}
+
+func TestImplicitNonLatinRoutinesDoNotOverwriteEachOther(t *testing.T) {
+	e := newTestEnv(t)
+	for _, body := range []string{
+		`{"routine":{"name":"Силовая","emoji":"a"}}`,
+		`{"routine":{"name":"Кардио","emoji":"b"}}`,
+		`{"routine":{"name":"Routine","emoji":"c"}}`,
+		`{"routine":{"name":"Силовая","emoji":"d"}}`, // same name updates in place
+	} {
+		resp, rb := e.post("/api/routine", body, "cookie")
+		wantOK(t, resp, rb)
+	}
+	emoji := map[string]any{}
+	for _, raw := range e.getState("cookie")["routines"].([]any) {
+		r := raw.(map[string]any)
+		emoji[r["name"].(string)] = r["emoji"]
+	}
+	if len(emoji) != 3 || emoji["Силовая"] != "d" || emoji["Кардио"] != "b" || emoji["Routine"] != "c" {
+		t.Fatalf("routines = %v", emoji)
+	}
+
+	resp, rb := e.post("/api/routines", `{"routines":[{"name":"Один 1"},{"name":"Два 1"}]}`, "cookie")
+	wantOK(t, resp, rb)
+	if n := len(e.getState("cookie")["routines"].([]any)); n != 5 {
+		t.Fatalf("batch of distinct non-Latin names stored %d routines, want 5", n)
+	}
+	resp, rb = e.post("/api/routines", `{"routines":[{"name":"Один"},{"name":"один"}]}`, "cookie")
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("same implicit id twice in a batch = %d %v", resp.StatusCode, rb)
+	}
+}

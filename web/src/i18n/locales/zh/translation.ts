@@ -1149,6 +1149,8 @@ export default {
   "workout.notes.save": "Save note",
   "workout.notes.title": "Notes",
   "workout.otherRoutines": "其他训练日",
+  "workout.quickLog": "快速记录",
+  "workout.detailedView": "详细视图",
   "workout.removeSet": "减一组",
   "workout.rest.platesPerSide": "每侧 {{plates}}",
   "workout.rest.reps_zero": "{{count}} 次",

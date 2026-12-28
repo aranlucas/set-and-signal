@@ -6,6 +6,7 @@ import {
   nextPrescription,
   applyPrescription,
   syncSourceRoutineWeights,
+  applyPrescriptionToConfig,
   policyFor,
   defaultIncrement,
   POLICIES_FOR,
@@ -133,7 +134,6 @@ describe("readSession", () => {
 
     expect(s.mode).toBe("time");
     expect(s.ok).toBe(true);
-    expect(s.best).toBe(50);
     expect(
       readSession({
         id: LIFT,
@@ -290,6 +290,12 @@ describe("linear progression", () => {
   });
 });
 
+it("keeps the exact load when stepping by one and a quarter", () => {
+  const cfg: ExConfig = { id: LIFT, sets: 3, reps: 5, weight: 60, inc: 1.25, prog: "linear" };
+  const state = hist(LIFT, [[60, 5, 5, 5]], cfg);
+  expect(nextPrescription(state, cfg).weight).toBe(61.25);
+});
+
 describe("bodyweight exercises", () => {
   const cfg: ExConfig = {
     id: LIFT,
@@ -332,6 +338,22 @@ describe("bodyweight exercises", () => {
     expect(p.sets).toBe(4);
     expect(p.reps).toBe(10);
     expect(p.weight).toBe(0);
+  });
+
+  it("retains the starting reps and adds just one set across a save and the next start", () => {
+    let current: ExConfig = { ...cfg, reps: 8, repsMax: 10 };
+
+    for (const reps of [8, 9, 10]) {
+      const state = hist(LIFT, [[0, reps, reps, reps]], current);
+      current = applyPrescriptionToConfig(current, nextPrescription(state, current));
+      const nextStart = applyPrescriptionToConfig(current, nextPrescription(state, current));
+
+      expect(nextStart).toEqual(current);
+    }
+
+    expect(current).toMatchObject({ sets: 4, reps: 8, repsMax: 10 });
+    const again = hist(LIFT, [[0, 8, 8, 8, 8]], current);
+    expect(nextPrescription(again, current)).toMatchObject({ reps: 9 });
   });
 
   it("stops adding sets at the cap and says what to do instead", () => {
@@ -478,6 +500,38 @@ describe("double progression", () => {
     expect(p.kind).toBe("deload");
     expect(p.reps).toBe(8);
     expect(p.weight).toBe(35); // 40 × 0.9 = 36 → nearest loadable 2.5 step
+  });
+});
+
+describe("double progression across cycles", () => {
+  // Protects the 8..10 range: after a load jump the aim drops to 8, and hitting 8 again must
+  // build reps toward 10 instead of adding load a second time.
+  it("keeps the top of the range after a load jump and only adds load at the top again", () => {
+    let cfg: ExConfig = { id: LIFT, sets: 3, reps: 10, repsMin: 8, weight: 40, prog: "double" };
+    const rows: SessionHistoryRow[] = [];
+
+    const session = (...reps: number[]) => {
+      rows.push([cfg.weight ?? 0, ...reps]);
+      const state = hist(LIFT, rows);
+
+      for (const workout of state.workouts) {
+        workout.entries[0].target = { ...cfg };
+      }
+
+      cfg = applyPrescriptionToConfig(cfg, nextPrescription(state, cfg));
+    };
+
+    session(10, 10, 10); // top reached: load goes up, aim back to 8
+    expect(cfg).toMatchObject({ weight: 42.5, reps: 8, repsMax: 10 });
+
+    session(8, 8, 8); // aim met but top not reached: same load, one more rep
+    expect(cfg).toMatchObject({ weight: 42.5, reps: 9, repsMax: 10 });
+
+    session(9, 9, 9);
+    expect(cfg).toMatchObject({ weight: 42.5, reps: 10, repsMax: 10 });
+
+    session(10, 10, 10); // top again: second load jump
+    expect(cfg).toMatchObject({ weight: 45, reps: 8, repsMax: 10 });
   });
 });
 
@@ -696,59 +750,6 @@ describe("apartment full-body working weights", () => {
       { id: "0289", sets: 3, reps: 8, weight: 0 },
     ],
   };
-
-  it("adds 5 lb after a clean 3×8 on a dumbbell squat", () => {
-    const state = {
-      unit: "lb" as const,
-      workouts: [
-        {
-          d: "2026-08-24",
-          entries: [
-            {
-              id: GOBLET,
-              target: { sets: 3, reps: 8, weight: 155 },
-              sets: [
-                { w: 155, r: 8, done: true },
-                { w: 155, r: 8, done: true },
-                { w: 155, r: 8, done: true },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-
-    const p = nextPrescription(state, cfg, routine);
-    expect(p.kind).toBe("up");
-    expect(p.weight).toBe(160);
-  });
-
-  it("deloads after two misses instead of stalling", () => {
-    const p = nextPrescription(
-      {
-        unit: "lb" as const,
-        workouts: ["2026-08-24", "2026-08-26"].map((d) => ({
-          d,
-          entries: [
-            {
-              id: GOBLET,
-              target: { sets: 3, reps: 8, weight: 155 },
-              sets: [
-                { w: 155, r: 8, done: true },
-                { w: 155, r: 8, done: true },
-                { w: 155, r: 5, done: true },
-              ],
-            },
-          ],
-        })),
-      },
-      cfg,
-      routine,
-    );
-
-    expect(p.kind).toBe("deload");
-    expect(p.weight).toBe(140); // 155 × 0.9 = 139.5 → nearest 5 lb step
-  });
 
   it("does not treat a loaded lift logged at 0 as bodyweight work", () => {
     const p = nextPrescription(

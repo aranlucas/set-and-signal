@@ -1171,6 +1171,8 @@ export default {
   "workout.notes.save": "Save note",
   "workout.notes.title": "Notes",
   "workout.otherRoutines": "Diğer rutinler",
+  "workout.quickLog": "Hızlı kayıt",
+  "workout.detailedView": "Ayrıntılı görünüm",
   "workout.removeSet": "Set kaldır",
   "workout.rest.platesPerSide": "taraf başına {{plates}}",
   "workout.rest.reps_zero": "{{count}} tekrar",
