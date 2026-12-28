@@ -10,7 +10,7 @@ import {
 } from "./support";
 
 // One installed-app run of workout A. The suite drives whatever release APK
-// is installed under app.fivefold.lifts, so it covers the Compose controls
+// is installed under app.fivefold.lifts.qa, so it covers the Compose controls
 // that Vitest cannot reach. It starts from a clean install and owns the data
 // it creates.
 describe("workout A", { serial: true }, () => {

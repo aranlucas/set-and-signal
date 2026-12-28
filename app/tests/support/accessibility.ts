@@ -1,3 +1,5 @@
+import { androidPackage } from "./android-package";
+
 export interface UiNode {
   attributes: Record<string, string>;
   children: UiNode[];
@@ -99,7 +101,7 @@ export function accessibleName(node: UiNode): string {
 
 export function accessibilityViolations(nodes: UiNode[], { width, height, dp }: ScreenMetrics) {
   const failures: string[] = [];
-  const appNodes = nodes.filter((n) => n.attributes.package === "app.fivefold.lifts");
+  const appNodes = nodes.filter((n) => n.attributes.package === androidPackage);
   const navigation = appNodes.find((n) => n.attributes.text === "Train");
   // The tab label's clickable ancestor marks the top of the fixed tab bar.
   let tabBar = navigation;

@@ -146,7 +146,7 @@ function waitForBoot(
 function runTests(serial: string, log: WriteStream, reportDirectory: string): Promise<number> {
   return new Promise<number>((resolve) => {
     const child = spawn("pnpm", ["run", "test:e2e", "--output", reportDirectory], {
-      env: { ...process.env, E2E_DEVICE: serial },
+      env: { ...process.env, E2E_DEVICE: serial, FIVEFOLD_MATRIX_DEVICE: serial },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
