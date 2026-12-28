@@ -8,14 +8,11 @@
   "steps": {
     "install-frontend": {
       "inputs": [{ "step": "install" }],
-      "commands": [
-        { "src": ".", "dest": "." },
-        "pnpm install --frozen-lockfile --filter set-and-signal-web... --filter fivefold..."
-      ]
+      "commands": [{ "src": ".", "dest": "." }, "pnpm install --frozen-lockfile --filter app..."]
     },
     "build-frontend": {
       "inputs": [{ "step": "install-frontend" }],
-      "commands": ["pnpm --dir web run build", "test -s web/dist/index.html"]
+      "commands": ["pnpm --dir app run build", "test -s app/dist/index.html"]
     },
     "build": {
       "inputs": [{ "step": "build-frontend" }],

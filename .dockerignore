@@ -7,8 +7,8 @@
 docs
 data
 node_modules
-web/node_modules
-web/dist
+app/node_modules
+app/dist
 opengym-api
 *.md
 !README.md

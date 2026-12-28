@@ -1,0 +1,28 @@
+{
+  "include": [
+    "src/components",
+    "src/data",
+    "src/domain/*.ts",
+    "src/planner",
+    "src/screens",
+    "src/shell",
+    "src/widgets",
+    "tests",
+    "app*.tsx",
+    "index.ts",
+    "app.config.ts",
+    "vitest.config.ts",
+    "e2e.mobile.config.ts",
+    "check-performance.ts",
+    "verify-apk.ts",
+    "measure-device.ts",
+    "e2e-matrix.ts"
+  ],
+  "exclude": ["node_modules", "ios", "android"],
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": { "@/*.js": ["./src/*"], "@/*": ["./src/*"] },
+    "types": ["node", "react"]
+  }
+}

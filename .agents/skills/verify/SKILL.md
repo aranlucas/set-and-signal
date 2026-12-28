@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Verify Set & Signal by running the real Go API, the built web app and a local Convex backend, then driving the MCP tools and the signed-in web app. Use before shipping a change to internal/, cmd/, web/src or web/convex; skip for docs, translation text or .railway.
+description: Verify Set & Signal by running the real Go API, the built web app and a local Convex backend, then driving the MCP tools and the signed-in web app. Use before shipping a change to internal/, cmd/, app/src or app/convex; skip for docs, translation text or .railway.
 ---
 
 # Verify Set & Signal
@@ -8,7 +8,7 @@ description: Verify Set & Signal by running the real Go API, the built web app a
 `pnpm check` and `pnpm check:e2e` in `AGENTS.md` cover the suites, in demo mode. This drives the hosted stack: API, MCP, sign-in, sync and web app together. No accounts or secrets are needed.
 
 - `TestVerifyServe` in `cmd/opengym-api/verify_test.go` calls the server's real `run()`. Only the shared sign-in service is faked: any name can sign in.
-- Convex runs locally, with this checkout's functions. Never run the Convex CLI in `web/`: that would replace the deployment in `web/.env.local`.
+- Convex runs locally, with this checkout's functions. Never run the Convex CLI in `app/`: that would replace the deployment in `app/.env.local`.
 
 Run everything from the repository root in one zsh or bash shell. Needs Go, `pnpm`, `jq`, `lsof`, `unzip` and Google Chrome.
 
@@ -40,7 +40,7 @@ checks() {
     printf '%s,%s,%s,%s' "$route" "$PROXY_PORT" "${CONVEX##*:}" "$site_port" > "$RUN/ports" &&
     ports=$(lsof -nP -iTCP:"$(cat "$RUN/ports")" -sTCP:LISTEN -Fn | grep '^n') && [ -z "$(echo "$ports" | grep -vE '^n(127\.0\.0\.1|\[::1\]):')" ] && echo "servers listen on this machine only" &&
     [ -n "$BUILD_SUMS" ] && current=$(sum_build) && [ "$BUILD_SUMS" = "$current" ] &&
-    curl -sf -m 10 -o "$RUN/served.html" "$URL/" && cmp "$RUN/served.html" "$COPY/web/dist/index.html" && echo "API serves this web build" &&
+    curl -sf -m 10 -o "$RUN/served.html" "$URL/" && cmp "$RUN/served.html" "$COPY/app/dist/index.html" && echo "API serves this web build" &&
     [ -n "$SUMS" ] && [ "$SUMS" = "$(sum_sources "$REPO")" ] && [ "$SUMS" = "$(sum_sources "$COPY")" ] && echo "build is current" &&
     raw_sign_in doctor && [ "$(cat "$RUN/status")" = 303 ] && raw_call get_bodyweight '{}' && [ "$(jq -cs '.[0].result.structuredContent.bodyweight' "$RUN/answer.json")" = '[]' ] && echo "sign-in, MCP and Convex work" &&
     printf '{"browser":{"isolated":true,"launchOptions":{"args":["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE *.localhost , EXCLUDE 127.0.0.1"]}}}' > "$RUN/browser.json" &&
@@ -66,7 +66,7 @@ Everything goes in `$EVIDENCE`, outside the repository: `mcp.log` has each tool 
 Doctor checks file names and SHA-256 digests in the entire served tree and the copied source directories listed in `sum_build`. It also checks the original source list against both trees. Generated dependencies and runtime data are outside that list. To exercise its failure path after driving, add a file to the disposable build. Expect Doctor to fail before “API serves this web build” and the tool call to stop. Then clean up.
 
 ```sh
-(checked && cd "${COPY:?}/web/dist" && set -C && echo fault > verify-fault.txt) && doctor
+(checked && cd "${COPY:?}/app/dist" && set -C && echo fault > verify-fault.txt) && doctor
 mcp_call get_bodyweight '{}'
 ```
 

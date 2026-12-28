@@ -1,7 +1,0 @@
-node_modules/
-dist/*
-!dist/.gitkeep
-/generated/
-/public/instructions/
-!/data/
-!/data/**

@@ -133,7 +133,7 @@ func TestEndToEnd(t *testing.T) {
 
 // TestEmbeddedFallback covers the bare install: an explicitly empty WEB_DIST
 // must still answer with a page instead of breaking. Using a temp directory
-// keeps the test independent of ignored files under web/dist.
+// keeps the test independent of ignored files under app/dist.
 func TestEmbeddedFallback(t *testing.T) {
 	t.Setenv("WEB_DIST", t.TempDir())
 	cfg := config.Config{

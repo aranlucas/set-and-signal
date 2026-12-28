@@ -87,16 +87,16 @@ jobs:
         run: pnpm check:shared
 
       - name: Formatting and web lint
-        run: pnpm format:check && pnpm --dir web lint:strict
+        run: pnpm format:check && pnpm --dir app lint:strict
 
       - name: Web test
-        run: pnpm --dir web test
+        run: pnpm --dir app test
 
       - name: Check generated shared exercise catalogue
-        run: git diff --exit-code -- packages/exercises/catalog.json
+        run: git diff --exit-code -- packages/training/catalog.json
 
       - name: Web typecheck and build
-        run: pnpm --dir web build
+        run: pnpm --dir app build
 
       - name: Check whitespace
         run: git diff --check

@@ -15,23 +15,23 @@ sum_build() {
       if (info.isDirectory()) continue;
       if (!info.isFile()) process.exit(1);
       console.log(JSON.stringify(name), crypto.hash("sha256", fs.readFileSync(name)));
-    }' web/dist web/src web/convex web/public cmd internal packages/training/src packages/exercises)
+    }' app/dist app/src app/convex app/public cmd internal packages/training)
 }
 unused_port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
 run_portless() { clean_env "$COPY/node_modules/.bin/portless" "$@"; }
-convex_cli() { (cd "$COPY/web" && clean_env CONVEX_SELF_HOSTED_URL="$CONVEX" CONVEX_SELF_HOSTED_ADMIN_KEY="$CONVEX_KEY" node_modules/.bin/convex "$@"); }
+convex_cli() { (cd "$COPY/app" && clean_env CONVEX_SELF_HOSTED_URL="$CONVEX" CONVEX_SELF_HOSTED_ADMIN_KEY="$CONVEX_KEY" node_modules/.bin/convex "$@"); }
 fetch_convex() {
   local target=unknown-linux-gnu cpu=x86_64
   [ "$(uname)" = Darwin ] && target=apple-darwin; uname -m | grep -qE 'arm64|aarch64' && cpu=aarch64
   curl -sfL -m 300 -o "$RUN/convex.zip" "https://github.com/convex/convex-backend/releases/download/$CONVEX_BUILD/convex-local-backend-$cpu-$target.zip" && unzip -oq "$RUN/convex.zip" -d "$RUN/convex"
 }
 build_copy() {
-  cd "$COPY" && clean_env pnpm install --frozen-lockfile && clean_env pnpm --dir web build &&
+  cd "$COPY" && clean_env pnpm install --frozen-lockfile && clean_env pnpm --dir app build &&
     clean_env go build -o "$RUN/convex-key" ./cmd/opengym-convex-key && clean_env go test -c -o "$RUN/api.test" ./cmd/opengym-api &&
     clean_env npm install --silent --prefix "$RUN/cli" @playwright/cli@0.1.27 @modelcontextprotocol/inspector@2.20.0 && fetch_convex
 }
 serve_convex() { cd "$RUN/convex" && clean_env "$RUN/convex/convex-local-backend" --interface 127.0.0.1 --port "${CONVEX##*:}" --site-proxy-port "$1" --instance-name verify --instance-secret "$2" --local-storage "$RUN/convex/files" --disable-beacon "$RUN/convex/data.sqlite3"; }
-serve_api() { cd "$COPY" && run_portless run --no-worktree --name $NAME env VERIFY_SERVE=1 PUBLIC_URL="$URL" ORIGIN="$URL" DATA_DIR="$RUN/data" CONVEX_URL="$CONVEX" WEB_DIST="$COPY/web/dist" ADMIN_SUBS=admin SHARED_AUTH_CLIENT_ID=web SHARED_AUTH_CLIENT_SECRET=local "$RUN/api.test" -test.run TestVerifyServe -test.timeout 0; }
+serve_api() { cd "$COPY" && run_portless run --no-worktree --name $NAME env VERIFY_SERVE=1 PUBLIC_URL="$URL" ORIGIN="$URL" DATA_DIR="$RUN/data" CONVEX_URL="$CONVEX" WEB_DIST="$COPY/app/dist" ADMIN_SUBS=admin SHARED_AUTH_CLIENT_ID=web SHARED_AUTH_CLIENT_SECRET=local "$RUN/api.test" -test.run TestVerifyServe -test.timeout 0; }
 answers() { for i in $(seq 60); do sleep 0.5; curl -sf -m 10 -o /dev/null "$1" && return 0; kill -0 "$2" || return 1; done; return 1; }
 launch() {
   local secret pid

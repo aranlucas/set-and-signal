@@ -56,7 +56,7 @@ func TestWatchPatternsDeployDecisions(t *testing.T) {
 	}
 
 	for path, deploy := range map[string]bool{
-		"web/src/main.tsx":             true,
+		"app/src/main.tsx":             true,
 		"pnpm-lock.yaml":               true,
 		"README.md":                    true,
 		".railway/railway.go":          true,

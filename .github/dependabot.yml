@@ -60,9 +60,9 @@ updates:
       timezone: America/Los_Angeles
     # Versions below are pinned by the Expo SDK; `pnpm check:android` rejects
     # incompatible bumps with `expo install --check`. Upgrade with the SDK via
-    # `pnpm --filter fivefold exec expo install expo@<sdk> --fix`.
+    # `pnpm --filter app exec expo install expo@<sdk> --fix`.
     # The list matches aranlucas/agents-mobile. It covers every workspace, so the
-    # web app's react, react-dom and typescript also move with the SDK upgrade.
+    # app’s react, react-dom and typescript also move with the SDK upgrade.
     ignore:
       # Exact SDK pins: any bump is a mismatch.
       - dependency-name: react

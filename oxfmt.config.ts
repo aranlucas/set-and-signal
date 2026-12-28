@@ -1,13 +1,13 @@
 import { format } from "@aranlucas/oxforge/format";
-import web from "./web/oxfmt.config.ts";
+import web from "./app/oxfmt.config.ts";
 
 export default format({
-  sortTailwindcss: { stylesheet: "web/src/app/index.css" },
+  sortTailwindcss: { stylesheet: "app/src/app/index.css" },
   ignorePatterns: [
-    ...(web.ignorePatterns ?? []).map((pattern) => `web/${pattern}`),
+    ...(web.ignorePatterns ?? []).map((pattern) => `app/${pattern}`),
     // Preserve the compact catalog embedded verbatim in the Go binary.
-    "packages/exercises/catalog.json",
+    "packages/training/catalog.json",
     // Imported applications own their formatting policy.
-    "apps/**",
+    "app/**",
   ],
 });

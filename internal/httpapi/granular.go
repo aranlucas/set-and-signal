@@ -423,7 +423,7 @@ func (s *Server) applySettings(uid string, patch *settingsPatch) (settingsRespon
 
 // Pointer fields distinguish an omitted setting from explicit false, zero or
 // an empty string. Empty strings clear presentation preferences. Enumerated
-// values mirror the web state schema (accents: web/src/shared/lib/accents.ts).
+// values mirror the web state schema (accents: app/src/shared/lib/accents.ts).
 type settingsPatch struct {
 	Unit      *string  `json:"unit,omitzero" validate:"omitempty,oneof=kg lb"`
 	Effort    *string  `json:"effort,omitzero" validate:"omitempty,oneof=none rir rpe"`
