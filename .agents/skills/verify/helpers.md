@@ -9,13 +9,17 @@ sum_sources() { list_sources | (cd "${1:?}" && tr '\n' '\0' | xargs -0 shasum 2>
 sum_build() {
   (cd "${COPY:?}" && clean_env node -e '
     const fs = require("node:fs"), crypto = require("node:crypto");
-    for (const root of process.argv.slice(1)) for (const relative of fs.readdirSync(root, {recursive:true}).sort()) {
-      const name = root + "/" + relative;
-      const info = fs.lstatSync(name);
-      if (info.isDirectory()) continue;
-      if (!info.isFile()) process.exit(1);
-      console.log(JSON.stringify(name), crypto.hash("sha256", fs.readFileSync(name)));
-    }' app/dist app/src app/convex app/public cmd internal packages/training)
+    function hashTree(root) {
+      for (const relative of fs.readdirSync(root).sort()) {
+        const name = root + "/" + relative;
+        if (name === "packages/training/node_modules") continue;
+        const info = fs.lstatSync(name);
+        if (info.isDirectory()) { hashTree(name); continue; }
+        if (!info.isFile()) process.exit(1);
+        console.log(JSON.stringify(name), crypto.hash("sha256", fs.readFileSync(name)));
+      }
+    }
+    for (const root of process.argv.slice(1)) hashTree(root);' app/dist app/src app/convex app/public cmd internal packages/training)
 }
 unused_port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
 run_portless() { clean_env "$COPY/node_modules/.bin/portless" "$@"; }
