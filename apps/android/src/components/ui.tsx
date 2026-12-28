@@ -17,7 +17,7 @@ import {
   useMaterialColors,
   useNativeState,
 } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth, paddingAll, weight } from "@expo/ui/jetpack-compose/modifiers";
+import { fillMaxWidth, paddingAll, weight, semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { roundedClip } from "./modifiers";
 
 interface ChildrenProps {
@@ -243,7 +243,7 @@ export function Field({
         imeAction: multiline ? "default" : "done",
         capitalization: numeric ? "none" : "sentences",
       }}
-      modifiers={[fillMaxWidth()]}
+      modifiers={[fillMaxWidth(), semantics({ contentDescription: label })]}
     >
       <OutlinedTextField.Label>
         <Text>{label}</Text>

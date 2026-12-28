@@ -12,10 +12,19 @@ Set & Signal is a self-hostable workout planner and training log. Plan sessions
 on the web, record sets on the web or an Android phone, review history, send
 workouts to a Garmin watch, and ask an AI assistant about your training over MCP.
 
-Choose **Quick log** during a 5×5 workout on Android or a reps block without
-warmups on the web. Both use the same React Native controls. Tap a set to log it.
-On Android, tap again to edit reps. On the web, tap again to undo. Switch to
-**Detailed view** for weight edits and the full set controls.
+Android and the web home page use the same React Native app. Train, Plan,
+History, Progress and Settings share their screens and workout logic in
+`apps/android/src`. Expo supplies Android controls. The browser uses React Native
+Web controls and SQLite through `web/src/native`. On either platform choose
+**Quick log** to record a 5×5 set, tap again to edit reps, or use **Detailed view**
+for weights and tools.
+
+**Advanced planner** opens the existing browser tools, including body weight,
+custom programs and previous guest records. Old hash links still work. Guest
+data stays local to each experience. Sign in with the same account to sync
+planned workouts and use Settings → Account & Garmin to import device history.
+Browser storage is subject to the site's quota. Export a JSON backup before
+clearing site data. Keep the tab open for browser rest alerts.
 
 The [Garmin connector](https://github.com/aranlucas/garmin-mcp) deploys independently
 at `https://garmin.lucasarango.space/mcp`. Test calendar writes only with mocks.
