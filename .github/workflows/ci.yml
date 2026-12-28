@@ -100,3 +100,17 @@ jobs:
 
       - name: Check whitespace
         run: git diff --check
+
+  # main requires the original ci check. A failed dependency would normally
+  # skip this job, so inspect both results even when one did not complete.
+  ci:
+    needs: [go, web-checks]
+    if: ${{ always() && github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require successful Go and web checks
+        run: |
+          test "${{ needs.go.result }}" = success
+          test "${{ needs.web-checks.result }}" = success
