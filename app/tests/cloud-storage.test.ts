@@ -23,6 +23,15 @@ const NOW = 1792900000000;
 beforeEach(reset);
 
 describe("offline account outbox", () => {
+  it("queues a manual switch to workout B without logging a workout", () => {
+    const storage = createStorage(() => db);
+    const state = storage.loadState();
+    setCloudIdentity(db, "alice", "lb");
+    storage.saveState({ ...state, next: "B" });
+    expect(cloudProfile(db, "alice")).toMatchObject({ fivefoldNext: "B" });
+    expect(cloudProfile(db, "alice").workouts).toBeUndefined();
+  });
+
   it("persists received plan changes without echoing a new outgoing edit", () => {
     const storage = createStorage(() => db);
     const initial = storage.loadState();

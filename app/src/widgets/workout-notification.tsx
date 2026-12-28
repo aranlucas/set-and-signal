@@ -15,9 +15,9 @@ const WorkoutNotificationLayout = (
   env: CustomNotificationEnvironment,
 ) => {
   "widget";
-  const text = env.colorScheme === "dark" ? "#DEE4DF" : "#171D1A";
-  const muted = env.colorScheme === "dark" ? "#BFC9C2" : "#404944";
-  const accent = env.colorScheme === "dark" ? "#8BD6B4" : "#216B53";
+  const text = env.colorScheme === "dark" ? "#F8F7F5" : "#212226";
+  const muted = env.colorScheme === "dark" ? "#B8B9C0" : "#5B5C62";
+  const accent = env.colorScheme === "dark" ? "#FF934F" : "#A53E06";
 
   return {
     collapsed: (
@@ -41,7 +41,7 @@ const WorkoutNotificationLayout = (
         <LinearProgressIndicator
           progress={props.progress}
           color={accent}
-          trackColor={env.colorScheme === "dark" ? "#304A3F" : "#BFE3D1"}
+          trackColor={env.colorScheme === "dark" ? "#3E4046" : "#DDDDDF"}
           modifiers={[fillMaxWidth()]}
         />
       </Column>

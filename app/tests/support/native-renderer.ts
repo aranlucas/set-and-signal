@@ -17,11 +17,12 @@ interface ModifierDescriptor {
 
 interface NativeHostProps {
   contentDescription?: string;
+  label?: string;
   enabled?: boolean;
   horizontalAlignment?: string;
   modifiers?: readonly ModifierDescriptor[];
   onClick?: () => void;
-  onValueChange?: (value: string) => void;
+  onValueChange?: (value: string | boolean) => void;
   selected?: boolean;
   value?: { get(): string };
 }
@@ -108,11 +109,14 @@ export function semanticDescription(node: TestInstance): string {
 }
 
 export function hostCallback(node: TestInstance, name: "onClick"): () => void;
-export function hostCallback(node: TestInstance, name: "onValueChange"): (value: string) => void;
+export function hostCallback(
+  node: TestInstance,
+  name: "onValueChange",
+): (value: string | boolean) => void;
 export function hostCallback(
   node: TestInstance,
   name: "onClick" | "onValueChange",
-): (() => void) | ((value: string) => void) {
+): (() => void) | ((value: string | boolean) => void) {
   const callback = hostProps(node)[name];
 
   if (!callback) {

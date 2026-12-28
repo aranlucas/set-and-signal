@@ -10,7 +10,7 @@ test("system Back returns secondary tabs to Train", async ({ app, screen }) => {
   await runSequentially(["History", "Progress", "Settings"], async (tab) => {
     await tap(screen, screen.getByText(tab));
     await app.back();
-    await expect(screen.getByText("Fivefold")).toBeVisible();
+    await expect(screen.getByText("Set & Signal")).toBeVisible();
     await expect(screen.getByText("Train")).toBeVisible();
   });
 });

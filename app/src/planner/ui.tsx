@@ -1,88 +1,160 @@
 import type { ReactNode } from "react";
-import { useState, useContext, createContext } from "react";
-import { View, Text, Pressable, TextInput } from "react-native";
-import type { AppState } from "@/shared/lib/types";
+import { useState, useContext, createContext, useLayoutEffect } from "react";
+import { TextInput, useNativeState } from "@expo/ui";
+import type { AppState, Weekday } from "@/shared/lib/types";
+import {
+  Column,
+  Row as Line,
+  FlowRow,
+  Text,
+  Icon,
+  Spacer,
+  FilledTonalButton,
+  useMaterialColors as useColors,
+} from "../components/compose";
+import {
+  background,
+  defaultMinSize,
+  fillMaxWidth,
+  padding,
+  semantics,
+  toggleable,
+  weight,
+  width,
+  selectable,
+} from "../components/layout";
+import { roundedClip } from "../components/modifiers";
+import { Page } from "../components/ui";
+import { buttonColors } from "../components/palette";
+import {
+  AddIcon,
+  CoachIcon,
+  BackIcon,
+  EditIcon,
+  PlanIcon,
+  PlayIcon,
+  ForwardIcon,
+} from "../components/icons";
+import { DAY_NAMES, WEEK } from "./routine-draft";
 
 export interface ScreenProps {
   state: AppState;
   go: (route: string) => void;
   save: (mutate: (state: AppState) => void, route?: string) => void;
   fail: (cause: unknown) => void;
+  saveActive: (active: NonNullable<AppState["active"]>) => void;
 }
 
-const day = {
-  paper: "#f3f6f2",
-  card: "#ffffff",
-  ink: "#172823",
-  muted: "#486459",
-  accent: "#12644e",
-  contrast: "#ffffff",
-  soft: "#def2e8",
-  line: "#bbd2c7",
-  danger: "#b33b28",
-};
+export { useColors };
 
-const night = {
-  paper: "#101916",
-  card: "#1c2824",
-  ink: "#effaf5",
-  muted: "#b5cac0",
-  accent: "#88dfba",
-  contrast: "#042f21",
-  soft: "#284e43",
-  line: "#42564d",
-  danger: "#ffa891",
-};
-
-const Colors = createContext(day);
-
-export function Theme({ children, dark }: ThemeProps) {
-  return <Colors.Provider value={dark ? night : day}>{children}</Colors.Provider>;
-}
-
-export const useColors = () => useContext(Colors);
+export { Panel as Card, Divider as Rule } from "../components/ui";
 
 interface Content {
   children: ReactNode;
 }
 
-export function Card({ children }: Content) {
-  const c = useColors();
+interface PageProps extends Content {
+  go: ScreenProps["go"];
+  dashboard?: boolean;
+  wide?: boolean;
+}
 
+export function PlanPage({ go, children, wide, dashboard }: PageProps) {
   return (
-    <View style={{ backgroundColor: c.card, padding: 16, borderRadius: 18, gap: 12 }}>
+    <Page wide={wide}>
+      {!dashboard ? (
+        <Row>
+          <Button plain icon="back" onPress={() => go("plan")}>
+            Back to plan
+          </Button>
+        </Row>
+      ) : null}
       {children}
-    </View>
+    </Page>
   );
 }
 
-export function Row({ children }: Content) {
+const InRow = createContext(false);
+
+interface RowProps extends Content {
+  alignBottom?: boolean;
+}
+
+export function Row({ children, alignBottom }: RowProps) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      {children}
-    </View>
+    <InRow.Provider value>
+      {alignBottom ? (
+        <Line
+          modifiers={[fillMaxWidth()]}
+          horizontalArrangement={{ spacedBy: 8 }}
+          verticalAlignment="bottom"
+        >
+          {children}
+        </Line>
+      ) : (
+        <FlowRow
+          modifiers={[fillMaxWidth()]}
+          horizontalArrangement={{ spacedBy: 8 }}
+          verticalArrangement={{ spacedBy: 8 }}
+        >
+          {children}
+        </FlowRow>
+      )}
+    </InRow.Provider>
+  );
+}
+
+interface InlineProps extends Content {
+  between?: boolean;
+}
+
+export function Inline({ children, between }: InlineProps) {
+  return (
+    <InRow.Provider value>
+      <Line
+        modifiers={[fillMaxWidth()]}
+        horizontalArrangement={between ? "spaceBetween" : { spacedBy: 8 }}
+        verticalAlignment="center"
+      >
+        {children}
+      </Line>
+    </InRow.Provider>
   );
 }
 
 export function Title({ children }: Content) {
-  const c = useColors();
-
   return (
-    <Text accessibilityRole="header" style={{ color: c.ink, fontWeight: "700", fontSize: 20 }}>
-      {children}
-    </Text>
+    <Text style={{ typography: "titleLarge", fontSize: 20, fontWeight: "700" }}>{children}</Text>
   );
 }
 
 export function Info({ children }: Content) {
   const c = useColors();
 
-  return <Text style={{ color: c.muted, fontSize: 15, lineHeight: 22 }}>{children}</Text>;
+  return (
+    <Text color={c.onSurfaceVariant} style={{ fontSize: 15, lineHeight: 22 }}>
+      {children}
+    </Text>
+  );
 }
 
+const icons = {
+  add: AddIcon,
+  ai: CoachIcon,
+  back: BackIcon,
+  edit: EditIcon,
+  schedule: PlanIcon,
+  play: PlayIcon,
+  next: ForwardIcon,
+};
+
 interface ButtonProps extends Content {
+  icon?: keyof typeof icons;
+  plain?: boolean;
+  grow?: boolean;
   onPress: () => void;
-  active?: boolean;
+  primary?: boolean;
+  selected?: boolean;
   label?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -92,44 +164,79 @@ interface ButtonProps extends Content {
 export function Button({
   children,
   onPress,
-  active = false,
+  icon,
+  plain = false,
+  grow = false,
+  primary = false,
+  selected,
   label,
   danger = false,
   disabled = false,
   check,
 }: ButtonProps) {
   const c = useColors();
+  const inRow = useContext(InRow);
 
-  return (
-    <Pressable
-      accessibilityRole={check === undefined ? "button" : "checkbox"}
-      accessibilityLabel={label}
-      aria-checked={check}
-      aria-selected={active}
-      aria-disabled={disabled}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        backgroundColor: active ? c.accent : c.soft,
-        borderRadius: 13,
-        paddingHorizontal: 14,
-        minHeight: 44,
-        paddingVertical: 11,
-        justifyContent: "center",
-        opacity: pressed || disabled ? 0.55 : 1,
-      })}
-    >
-      <Text
-        style={{
-          color: danger ? c.danger : active ? c.contrast : c.ink,
-          fontSize: 15,
-          fontWeight: "600",
-          textAlign: "center",
-        }}
-      >
+  const { fill, ink } = buttonColors(
+    c,
+    primary ? "filled" : plain ? "plain" : "neutral",
+    check ?? selected,
+  );
+
+  const color = danger ? c.error : ink;
+
+  const modifiers = [
+    ...(!inRow ? [fillMaxWidth()] : grow ? [weight(1)] : []),
+    defaultMinSize({ minHeight: 48, minWidth: check === undefined ? undefined : 68 }),
+    ...(label ? [semantics({ contentDescription: label })] : []),
+  ];
+
+  const content = (
+    <>
+      {icon ? (
+        <>
+          <Icon source={icons[icon]} size={18} tint={color} />
+          <Spacer modifiers={[width(7)]} />
+        </>
+      ) : null}
+      <Text color={color} style={{ fontSize: 15, fontWeight: "600", textAlign: "center" }}>
         {children}
       </Text>
-    </Pressable>
+    </>
+  );
+
+  if (check !== undefined || (selected !== undefined && !disabled)) {
+    const pad = plain ? 6 : 12;
+
+    return (
+      <Line
+        horizontalArrangement="center"
+        verticalAlignment="center"
+        modifiers={[
+          ...modifiers,
+          roundedClip(12),
+          background(fill),
+          check !== undefined
+            ? toggleable(check, onPress, { role: "checkbox", enabled: !disabled })
+            : selectable(!!selected, onPress),
+          padding(pad, 10, pad, 10),
+        ]}
+      >
+        {content}
+      </Line>
+    );
+  }
+
+  return (
+    <FilledTonalButton
+      onClick={onPress}
+      enabled={!disabled}
+      colors={{ containerColor: fill, contentColor: color }}
+      contentPadding={{ start: plain ? 6 : 12, end: plain ? 6 : 12, top: 10, bottom: 10 }}
+      modifiers={modifiers}
+    >
+      {content}
+    </FilledTonalButton>
   );
 }
 
@@ -140,43 +247,129 @@ interface InputProps {
   number?: boolean;
   multi?: boolean;
   hint?: string;
+  hideLabel?: boolean;
+  disabled?: boolean;
+  maxLength?: number;
+  placeholder?: string;
 }
 
-export function Input({ label, value, set, number = false, multi = false, hint }: InputProps) {
+export function Input({
+  label,
+  value,
+  set,
+  number = false,
+  multi = false,
+  hint,
+  hideLabel,
+  disabled,
+  maxLength,
+  placeholder,
+}: InputProps) {
   const c = useColors();
   const [editing, edit] = useState<string | null>(null);
 
+  const inRow = useContext(InRow);
+  const current = editing ?? value;
+  const text = useNativeState(current);
+
+  useLayoutEffect(() => {
+    if (text.get() !== current) {
+      text.set(current);
+    }
+  }, [text, current]);
+
   return (
-    <View style={{ gap: 5, flexGrow: 1, flexBasis: number ? 100 : "auto", minWidth: 82 }}>
-      <Text style={{ color: c.muted, fontSize: 13 }}>{hint ?? label}</Text>
+    <Column
+      resolvesChildPercentages
+      verticalArrangement={{ spacedBy: 5 }}
+      modifiers={inRow ? [weight(1), defaultMinSize({ minWidth: 60 })] : [fillMaxWidth()]}
+    >
+      {hideLabel ? null : (
+        <Text color={c.onSurfaceVariant} style={{ fontSize: 13 }}>
+          {hint ?? label}
+        </Text>
+      )}
       <TextInput
         accessibilityLabel={label}
-        value={editing ?? value}
+        editable={!disabled}
+        value={text}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        placeholderTextColor={c.onSurfaceVariant}
         onBlur={() => edit(null)}
-        onChangeText={(text) => {
+        onChangeText={(next) => {
           if (number) {
-            if (!/^\d*([.,]\d*)?$/.test(text)) {
+            if (!/^\d*([.,]\d*)?$/.test(next)) {
+              text.set(current);
+
               return;
             }
 
-            edit(text);
+            edit(next);
           }
 
-          set(number ? text.replace(",", ".") : text);
+          set(number ? next.replace(",", ".") : next);
         }}
         keyboardType={number ? "decimal-pad" : "default"}
         multiline={multi}
+        cursorColor={c.primary}
+        textStyle={{ color: c.onSurface, fontSize: 16 }}
         style={{
-          borderColor: c.line,
+          backgroundColor: c.surfaceContainerLow,
+          borderColor: c.outlineVariant,
           borderWidth: 1,
           borderRadius: 10,
           padding: 10,
-          color: c.ink,
-          fontSize: 16,
-          minHeight: multi ? 90 : 44,
+          height: multi ? 96 : 48,
+          width: "100%",
         }}
       />
-    </View>
+    </Column>
+  );
+}
+
+interface DaysProps {
+  days: Weekday[];
+  change: (days: Weekday[]) => void;
+  disabled?: boolean;
+}
+
+export function DayPicker({ days, change, disabled = false }: DaysProps) {
+  const c = useColors();
+
+  return (
+    <Line modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 4 }}>
+      {WEEK.map((day) => {
+        const selected = days.includes(day);
+
+        return (
+          <Column
+            key={day}
+            horizontalAlignment="center"
+            verticalArrangement="center"
+            modifiers={[
+              weight(1),
+              defaultMinSize({ minHeight: 48 }),
+              roundedClip(11),
+              background(selected ? c.primary : c.surfaceContainerHighest),
+              semantics({ contentDescription: "Repeat every " + DAY_NAMES[day] }),
+              toggleable(
+                selected,
+                () => change(selected ? days.filter((d) => d !== day) : [...days, day]),
+                { role: "checkbox", enabled: !disabled },
+              ),
+            ]}
+          >
+            <Text
+              color={selected ? c.onPrimary : c.onSurface}
+              style={{ fontSize: 13, fontWeight: "600" }}
+            >
+              {DAY_NAMES[day].slice(0, 2)}
+            </Text>
+          </Column>
+        );
+      })}
+    </Line>
   );
 }
 
@@ -190,9 +383,4 @@ export function numeric(text: string, min = 0, max = 10000) {
   }
 
   return value;
-}
-
-interface ThemeProps {
-  children: ReactNode;
-  dark: boolean;
 }

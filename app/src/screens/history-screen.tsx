@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useAppState } from "../data/store";
 import {
   Column,
@@ -47,7 +48,10 @@ interface SessionDetailProps {
   onBack: () => void;
 }
 
+const HISTORY_PAGE = 30;
+
 export function HistoryScreen({ onOpen, kind, onKind }: HistoryScreenProps) {
+  const [limit, setLimit] = useState(HISTORY_PAGE);
   const state = { history: useAppState((s) => s.history) };
   const sessions = kind === "All" ? state.history : state.history.filter((s) => s.kind === kind);
   const inset = useContentInset();
@@ -108,7 +112,10 @@ export function HistoryScreen({ onOpen, kind, onKind }: HistoryScreenProps) {
           { value: "B", label: "B" },
         ]}
         value={kind}
-        onChange={onKind}
+        onChange={(next) => {
+          setLimit(HISTORY_PAGE);
+          onKind(next);
+        }}
       />
       {kind !== "All" ? (
         <Caption>
@@ -126,9 +133,18 @@ export function HistoryScreen({ onOpen, kind, onKind }: HistoryScreenProps) {
           <Heading>No workout {kind} yet</Heading>
         </Panel>
       ) : null}
-      <LazyColumn.Items data={sessions} keyExtractor={historyKey} estimatedItemSize={230}>
+      <LazyColumn.Items
+        data={sessions.slice(0, limit)}
+        keyExtractor={historyKey}
+        estimatedItemSize={230}
+      >
         {renderItem}
       </LazyColumn.Items>
+      {sessions.length > limit ? (
+        <TextButton onClick={() => setLimit(limit + HISTORY_PAGE)} modifiers={[fillMaxWidth()]}>
+          <Text>Show older workouts</Text>
+        </TextButton>
+      ) : null}
     </LazyColumn>
   );
 }

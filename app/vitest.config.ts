@@ -13,7 +13,7 @@ export default defineConfig({
         replacement: adapterPath("./tests/adapters/jetpack-modifiers.ts"),
       },
       {
-        find: /^@expo\/ui\/jetpack-compose$/,
+        find: /^@expo\/ui(?:\/jetpack-compose)?$/,
         replacement: adapterPath("./tests/adapters/jetpack-compose.tsx"),
       },
       {

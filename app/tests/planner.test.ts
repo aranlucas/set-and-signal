@@ -14,6 +14,7 @@ import {
   decode,
   readProfile,
   saveProfile,
+  saveActiveWorkout,
   startRoutine,
   finishRoutine,
 } from "../src/planner/model";
@@ -99,6 +100,20 @@ it("queues only changed profile fields and keeps the active draft off the server
     ).toEqual(["field/targetW"]);
     const reopened = readProfile(owner, JSON.stringify(cloudSnapshot().profile));
     expect(reopened.active?.name).toBe("Freestyle");
+
+    if (!reopened.active) {
+      throw new Error("Expected active workout");
+    }
+
+    const batches = pendingBatches(db, owner);
+    const active = { ...reopened.active, note: "still here", restUntil: 500 };
+    const edited = saveActiveWorkout(owner, reopened, active);
+    expect(edited.workouts).toBe(reopened.workouts);
+    expect(pendingBatches(db, owner)).toEqual(batches);
+    const resumed = readProfile(owner, JSON.stringify(cloudSnapshot().profile));
+    expect(resumed.active).toMatchObject({ note: "still here", restUntil: 500 });
+    expect(() => saveActiveWorkout(owner, resumed, { ...active, id: "other" })).toThrow("changed");
+    expect(() => saveActiveWorkout("another-user", resumed, active)).toThrow("Account changed");
     expect(reopened.targetW).toBe(78);
     expect(readProfile("", "{}").active).toBeNull();
   } finally {

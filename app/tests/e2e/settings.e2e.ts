@@ -22,10 +22,10 @@ describe("settings", { serial: true }, () => {
     await expect(screen.getByText("kg")).toBeVisible();
     await expect(screen.getByText("On")).toBeVisible();
     await expect(screen.getByText("1:30 / 3:00")).toBeVisible();
-    await expect(screen.getByText("System")).toBeVisible();
+    await expect(screen.getByText("Dark")).toBeVisible();
     await expect(screen.getByText("0 workouts")).toBeVisible();
 
-    const version = screen.getByText(`Fivefold ${packageInfo.version}`);
+    const version = screen.getByText(`Set & Signal ${packageInfo.version} · Fivefold 5×5`);
     await screen.scrollUntilVisible(version);
     await expect(version).toBeVisible();
     await screen.scrollUntilVisible(screen.getByText("Weights & equipment"), {
@@ -99,11 +99,11 @@ describe("settings", { serial: true }, () => {
     await expect(screen.getByText("On")).toBeVisible();
   });
 
-  test("switches the appearance and back to system", async ({ screen }) => {
+  test("switches the appearance to light and then system", async ({ screen }) => {
     await tap(screen, screen.getByText("Appearance"));
-    await tap(screen, screen.getByText("Dark"));
+    await tap(screen, screen.getByText("Light"));
     await tap(screen, screen.getByText("Done"));
-    await expect(screen.getByText("Dark")).toBeVisible();
+    await expect(screen.getByText("Light")).toBeVisible();
 
     await tap(screen, screen.getByText("Appearance"));
     await tap(screen, screen.getByText("System"));

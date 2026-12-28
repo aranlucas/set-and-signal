@@ -1,15 +1,20 @@
-/* oxlint-disable shadcn/no-inline-styles -- Native glyphs inherit the current button color. */
-import { Text } from "react-native";
+import { Icon, type IconName } from "@expo/ui";
 
 const symbols = {
-  fitness_center: "↔",
-  calendar_month: "▦",
-  history: "↶",
-  monitoring: "↗",
-  settings: "⚙",
-  more_vert: "⋯",
-  arrow_back: "←",
-};
+  fitness_center: "dumbbell.fill",
+  add: "plus",
+  stars_2: "sparkles",
+  swap_horiz: "arrow.left.arrow.right",
+  edit: "pencil",
+  play_arrow: "play.fill",
+  chevron_right: "chevron.right",
+  calendar_month: "calendar",
+  history: "clock.arrow.circlepath",
+  monitoring: "chart.xyaxis.line",
+  settings: "gearshape",
+  more_vert: "ellipsis",
+  arrow_back: "arrow.left",
+} satisfies Record<string, IconName>;
 
 export type SymbolName = keyof typeof symbols;
 
@@ -17,12 +22,9 @@ interface GlyphProps {
   name: SymbolName;
   color?: string;
   label?: string;
+  size?: number;
 }
 
-export function Glyph({ name, color, label }: GlyphProps) {
-  return (
-    <Text accessibilityLabel={label} style={{ color, fontSize: 21 }}>
-      {symbols[name]}
-    </Text>
-  );
+export function Glyph({ name, color, label, size = 21 }: GlyphProps) {
+  return <Icon name={symbols[name]} size={size} color={color} accessibilityLabel={label} />;
 }

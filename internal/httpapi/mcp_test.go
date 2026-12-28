@@ -142,7 +142,7 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 	if !slices.IsSorted(orderedNames) {
 		t.Errorf("tools/list names are not sorted: %v", orderedNames)
 	}
-	for _, name := range []string{"search_exercises", "get_today", "get_training_digest", "get_routines", "preview_program", "get_bodyweight", "get_history", "get_workouts", "next_workout_suggestion", "get_strength_progress", "get_muscle_balance", "get_next_progression", "get_session_prescription"} {
+	for _, name := range []string{"search_exercises", "get_today", "get_training_digest", "get_routines", "preview_program", "get_bodyweight", "get_history", "get_workouts", "next_workout_suggestion", "draft_program", "get_strength_progress", "get_muscle_balance", "get_next_progression", "get_session_prescription"} {
 		annotations, _ := toolByName[name]["annotations"].(map[string]any)
 		if annotations["readOnlyHint"] != true {
 			t.Errorf("%s annotations = %v, want readOnlyHint=true", name, annotations)
@@ -163,8 +163,10 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 	if toolByName["log_exercise_sets"]["annotations"].(map[string]any)["destructiveHint"] != true {
 		t.Errorf("log_exercise_sets should advertise destructiveHint=true because same-day sessions are replaced")
 	}
-	if toolByName["next_workout_suggestion"]["annotations"].(map[string]any)["openWorldHint"] != true {
-		t.Errorf("next_workout_suggestion should advertise openWorldHint=true")
+	for _, name := range []string{"next_workout_suggestion", "draft_program"} {
+		if toolByName[name]["annotations"].(map[string]any)["openWorldHint"] != true {
+			t.Errorf("%s should advertise openWorldHint=true", name)
+		}
 	}
 	setSchema := toolByName["set_program"]["inputSchema"].(map[string]any)
 	setProperties := setSchema["properties"].(map[string]any)
@@ -183,7 +185,7 @@ func TestMCPContractToolsAndRoundTrip(t *testing.T) {
 		"preview_program",
 		"get_bodyweight", "log_bodyweight",
 		"get_history", "get_workouts", "log_workout", "log_exercise_sets",
-		"next_workout_suggestion", "get_strength_progress", "get_muscle_balance", "get_next_progression",
+		"next_workout_suggestion", "draft_program", "get_strength_progress", "get_muscle_balance", "get_next_progression",
 		"get_session_prescription",
 	} {
 		if !names[want] {

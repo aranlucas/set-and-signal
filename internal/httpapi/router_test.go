@@ -731,6 +731,40 @@ func TestLegacyAdminDenied(t *testing.T) {
 	}
 }
 
+func TestBrowserWorkoutFinalizationChecksOwner(t *testing.T) {
+	e := newTestEnv(t)
+	router := Router(e.srv)
+	for _, tc := range []struct {
+		cookie bool
+		owners []string
+		auth   string
+		want   int
+	}{
+		{false, []string{"u1"}, "", 401},
+		{true, []string{""}, "", 401},
+		{true, []string{"u2"}, "", 401},
+		{true, []string{"u1", "u2"}, "", 401},
+		{true, []string{"u1"}, "Bearer invalid", 401},
+		{true, []string{"u1"}, "", 200},
+	} {
+		req := httptest.NewRequest("POST", "/api/workout/finalize", strings.NewReader(`{"id":"record"}`))
+		for _, owner := range tc.owners {
+			req.Header.Add("X-Workout-Owner", owner)
+		}
+		if tc.cookie {
+			req.AddCookie(&http.Cookie{Name: "gymsid", Value: e.cookieVal("u1")})
+		}
+		if tc.auth != "" {
+			req.Header.Set("Authorization", tc.auth)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("cookie=%t owners=%q auth=%q: status %d, want %d", tc.cookie, tc.owners, tc.auth, w.Code, tc.want)
+		}
+	}
+}
+
 func TestNativeBearerIdentity(t *testing.T) {
 	e := newTestEnv(t)
 	if err := e.st.CreateUser(store.User{ID: "u2", Name: "Bob"}); err != nil {

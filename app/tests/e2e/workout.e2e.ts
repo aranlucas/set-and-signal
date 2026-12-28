@@ -19,7 +19,7 @@ describe("workout A", { serial: true }, () => {
     await app.open();
     await chooseKilograms(screen);
 
-    await expect(screen.getByText("Fivefold")).toBeVisible();
+    await expect(screen.getByText("Set & Signal")).toBeVisible();
     await screen.scrollUntilVisible(screen.getByText("Start workout A"));
     await expect(screen.getByText("Start workout A")).toBeVisible();
     await startWorkout(screen, "A", 15);

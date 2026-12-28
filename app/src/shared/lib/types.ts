@@ -84,6 +84,7 @@ export interface MeasuresEntry {
 
 export interface AppState {
   fivefoldNext?: "A" | "B";
+  fivefoldDays?: Weekday[];
   // settings
   unit: Unit;
   restSec: number;
@@ -252,6 +253,8 @@ export interface ActiveWorkout {
   bw: number | null;
   cur: number; // index into entries currently on screen
   entries: ActiveEntry[];
+  note?: string;
+  restUntil?: number;
   sessionPlan?: SessionPlan;
 }
 

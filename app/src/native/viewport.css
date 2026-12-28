@@ -1,5 +1,7 @@
 body {
   margin: 0;
+  background: #151619;
+  font-variant-numeric: tabular-nums;
 }
 
 #root {
@@ -7,5 +9,80 @@ body {
   flex-direction: column;
   height: 100dvh;
   box-sizing: border-box;
+  padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+:is(#root, dialog)
+  :is([role="button"], [role="switch"], [role="checkbox"], input, textarea):focus-visible {
+  outline: 3px solid #fc853b;
+  outline-offset: -3px;
+}
+
+:is(#root, dialog) :is([role="button"], [role="switch"], [role="checkbox"]) {
+  touch-action: manipulation;
+  height: auto;
+}
+
+@media (hover: hover) {
+  :is(#root, dialog)
+    :is([role="button"], [role="switch"], [role="checkbox"]):not([aria-disabled="true"]):hover {
+    box-shadow: inset 0 0 0 100vmax rgb(238 133 72 / 12%);
+  }
+}
+
+:is(#root, dialog) [role="heading"] > * {
+  letter-spacing: -0.025em;
+}
+
+#root nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+:is(#root, dialog) [role="heading"] {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+:is(#root, dialog) [role="button"] > span > div,
+:is(#root, dialog) [role="checkbox"] > span > div {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+:is(#root, dialog) :is([role="button"], [role="switch"], [role="checkbox"]):active {
+  opacity: 0.72;
+}
+
+#root > [data-theme] {
+  flex: 1;
+  min-height: 0;
+}
+
+dialog [data-expo-ui-bottom-sheet-panel] {
+  max-height: 90dvh;
+  max-width: 600px;
+  margin-inline: auto;
+}
+
+dialog label:has(input[role="switch"]) {
+  min-height: 44px;
+  width: 100%;
+  position: relative;
+}
+
+dialog label:has(input[role="switch"]) > div:first-of-type {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+dialog label > input[role="switch"] {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 1;
 }

@@ -1,26 +1,41 @@
 import { exerciseMuscleSnapshot } from "@/domain/exercises/muscles";
 import { DEFAULT_APP_STATE } from "@/domain/training/default-state";
 import { registerCustom, exOr } from "@/domain/exercises/exercises";
-import { parseStoredState } from "@/shared/lib/schemas";
+import { appState, parsePayload, parseStoredState } from "@/shared/lib/schemas";
 import { todayISO, uid } from "@/shared/lib/format";
 import {
   applyPrescription,
   applyWorkoutProgression,
   nextPrescription,
 } from "@/domain/training/progression";
-import { buildSets, workoutVolume, bestWeightFor, isWarmup } from "@/domain/training/history";
-import type { AppState, Routine, Workout, ExConfig } from "@/shared/lib/types";
+import {
+  buildSets,
+  workoutVolume,
+  bestWeightFor,
+  isWarmup,
+  modeOf,
+  supersetUnits,
+  unitOf,
+} from "@/domain/training/history";
+import type {
+  ActiveWorkout,
+  LoggedSet,
+  AppState,
+  Routine,
+  Workout,
+  ExConfig,
+} from "@/shared/lib/types";
 import { hostedDocumentSchema } from "../domain/hosted";
-import { cloudDatabase } from "../data/storage";
-import { savePlannerEdit, readHostedDraft } from "../data/cloud";
+import {
+  saveLocalPlannerData,
+  savePlannerEdit,
+  readHostedDraft,
+  localPlannerData,
+} from "../data/cloud";
 import { getSnapshot } from "../data/store";
-import { legacyProfile, writeGuest } from "./platform";
+import { writeGuest } from "./platform";
 
 const sources = new WeakMap<AppState, string | null>();
-
-interface LocalRow {
-  value: string;
-}
 
 export function decode(raw: string | null): AppState {
   const patch = parseStoredState(raw);
@@ -39,13 +54,13 @@ export function decode(raw: string | null): AppState {
 }
 
 export function readProfile(owner: string, source: string) {
-  const row = cloudDatabase().getFirstSync<LocalRow>(
-    "SELECT value FROM planner_local WHERE owner=?",
-    owner,
-  );
-
-  const raw = row?.value ?? legacyProfile(owner);
+  const raw = localPlannerData(owner);
   const local = decode(raw);
+
+  if (!owner && !raw) {
+    local.unit = getSnapshot().state.settings.unit;
+  }
+
   const state = owner ? { ...decode(source), active: local.active } : local;
   sources.set(state, owner ? source : raw);
   registerCustom(state.customEx);
@@ -57,18 +72,66 @@ export function saveProfile(owner: string, previous: AppState, next: AppState) {
   const raw = JSON.stringify(next);
   decode(raw);
 
-  if (owner || !writeGuest(raw, sources.get(previous))) {
+  if (owner) {
     savePlannerEdit(
       owner,
       hostedDocumentSchema.parse(JSON.parse(JSON.stringify(previous))),
       hostedDocumentSchema.parse(JSON.parse(raw)),
-      owner ? JSON.stringify({ active: next.active }) : raw,
+      JSON.stringify({ active: next.active }),
       sources.get(previous),
     );
+  } else if (!writeGuest(raw, sources.get(previous))) {
+    saveLocalPlannerData(owner, raw);
   }
 
   sources.set(next, raw);
   registerCustom(next.customEx);
+}
+
+export function recordRoutineSet(
+  active: ActiveWorkout,
+  index: number,
+  row: number,
+  set: LoggedSet,
+  restSec: number,
+  now = Date.now(),
+): ActiveWorkout {
+  const entry = active.entries[index];
+  const entries = active.entries.with(index, { ...entry, sets: entry.sets.with(row, set) });
+  let restUntil = active.restUntil;
+
+  if (entry.sets[row].done !== set.done) {
+    const pending = entries.some((e) => e.sets.some((s) => !s.done));
+
+    // Only wait for participating exercises in this round. A shorter
+    // partner has no set at this index, and does not delay the rest.
+    const pairedSetPending =
+      entry.sg &&
+      unitOf(supersetUnits(entries), index).some((i) => entries[i].sets[row]?.done === false);
+
+    restUntil = set.done && pending && !pairedSetPending && restSec ? now + restSec * 1000 : 0;
+  }
+
+  return { ...active, entries, restUntil };
+}
+
+export function saveActiveWorkout(owner: string, previous: AppState, active: ActiveWorkout) {
+  if (previous.active?.id !== active.id) {
+    throw new Error("This workout changed. Reopen it before saving.");
+  }
+
+  parsePayload(appState.entries.active, active);
+  const next = { ...previous, active };
+  const source = sources.get(previous);
+  const raw = JSON.stringify(owner ? { active } : next);
+
+  if (owner || !writeGuest(raw, source)) {
+    saveLocalPlannerData(owner, raw);
+  }
+
+  sources.set(next, owner ? (source ?? null) : raw);
+
+  return next;
 }
 
 export function nameOf(id: string) {
@@ -76,15 +139,24 @@ export function nameOf(id: string) {
 }
 
 export function startEntry(state: AppState, config: ExConfig, routine: Routine | null) {
-  const fixed = !!routine?.sessionPlan && (config.prog ?? routine.prog ?? "off") === "off";
-  const plan = fixed ? null : nextPrescription(state, config, routine);
+  // Finishing a session already advances the saved targets. A heavier session in
+  // another routine must not override the weight or rep count the user chose.
+  const prescribed =
+    !!routine &&
+    (config.weight !== undefined ||
+      modeOf(config) !== "reps" ||
+      !!config.bodyweight ||
+      !!routine.sessionPlan ||
+      (config.prog ?? routine.prog) === "off");
+
+  const plan = prescribed ? null : nextPrescription(state, config, routine);
 
   return {
     id: config.id,
     sg: config.sg,
     target: { ...config },
     plan,
-    sets: applyPrescription(buildSets(fixed ? { ...state, workouts: [] } : state, config), plan),
+    sets: applyPrescription(buildSets(prescribed ? { workouts: [] } : state, config), plan),
   };
 }
 

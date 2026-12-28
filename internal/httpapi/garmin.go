@@ -234,6 +234,12 @@ func (s *Server) finalizeWorkout(w http.ResponseWriter, r *http.Request) {
 	if user == nil {
 		return
 	}
+	// New browsers bind the request to the account that committed the workout.
+	// Another tab can change the session cookie before finalization.
+	if owners := r.Header.Values("X-Workout-Owner"); len(owners) > 1 || (len(owners) == 1 && owners[0] != user.ID) {
+		unauthorized(w)
+		return
+	}
 	var body struct {
 		ID string `json:"id"`
 	}

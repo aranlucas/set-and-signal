@@ -111,7 +111,10 @@ export function scrollWorkoutUntilVisible(
 
 /** New installs default to pounds; suites that assert kilogram loads pick kg first. */
 export async function chooseKilograms(screen: Screen) {
-  await tap(screen, screen.getByText("Kilograms"));
+  const kilograms = screen.getByText("Kilograms");
+  await screen.scrollUntilVisible(kilograms);
+  await tap(screen, kilograms);
+  await screen.scrollUntilVisible(screen.getByLabel("Edit Squat weight"), { direction: "up" });
   await expect(screen.getByText("20 kg").first()).toBeVisible();
 }
 

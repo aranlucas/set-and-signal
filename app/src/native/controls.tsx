@@ -1,8 +1,10 @@
 /* oxlint-disable shadcn/no-inline-styles -- React Native layout uses style arrays and dynamic Material colors. */
 /* oxlint-disable react/only-export-components -- The platform module mirrors the Expo UI compound components and hooks. */
 import {
+  Children,
   createContext,
   Fragment,
+  isValidElement,
   useContext,
   useEffect,
   useImperativeHandle,
@@ -11,58 +13,26 @@ import {
   type Ref,
 } from "react";
 import {
-  View,
-  Modal,
-  Pressable,
-  Text as Label,
-  TextInput,
+  BottomSheet,
   ScrollView,
-  type ViewStyle,
-  type TextStyle,
-} from "react-native";
+  TextInput,
+  type ObservableState,
+  type UniversalTextStyle,
+} from "@expo/ui";
+import { Platform, useWindowDimensions } from "react-native";
+import { Stack, Label, Progress } from "./stack";
 import { Glyph, type SymbolName } from "./glyph";
-import type { Modifier } from "./modifiers";
+import type { Modifier, FrameStyle } from "./modifiers";
 
-const light = {
-  background: "#f3f6f2",
-  primary: "#12644e",
-  onPrimary: "#fff",
-  primaryContainer: "#caf4df",
-  onPrimaryContainer: "#073e31",
-  secondaryContainer: "#d6eae1",
-  surfaceContainerLow: "#fff",
-  surfaceContainerHighest: "#e1e9e4",
-  onSurface: "#172823",
-  onSurfaceVariant: "#52665e",
-  outlineVariant: "#d2dfd8",
-  error: "#ab341d",
-  errorContainer: "#ffdad2",
-  onErrorContainer: "#661600",
-};
+import { buttonColors, palette } from "../components/palette";
+import { WIDE_SCREEN, TRAIN_WIDTH } from "../components/dimensions";
 
-const dark = {
-  background: "#101916",
-  primary: "#88dfba",
-  onPrimary: "#042f21",
-  primaryContainer: "#124c39",
-  onPrimaryContainer: "#ccffe7",
-  secondaryContainer: "#284e43",
-  surfaceContainerLow: "#1c2824",
-  surfaceContainerHighest: "#34463e",
-  onSurface: "#effaf5",
-  onSurfaceVariant: "#b5cac0",
-  outlineVariant: "#42564d",
-  error: "#ffa891",
-  errorContainer: "#6b2619",
-  onErrorContainer: "#ffdbd1",
-};
+export { useNativeState } from "@expo/ui";
 
-export const Palette = createContext(light);
+export { palette };
+
+export const Palette = createContext(palette("light"));
 export const useMaterialColors = () => useContext(Palette);
-
-export function palette(theme: string) {
-  return theme === "dark" ? dark : light;
-}
 
 const Ink = createContext<string | undefined>(undefined);
 
@@ -91,6 +61,7 @@ interface Props {
     disabledContainerColor?: string;
     disabledContentColor?: string;
   };
+  contentPadding?: { start: number; end: number; top: number; bottom: number };
   horizontalArrangement?: Arrangement;
   verticalArrangement?: Arrangement;
   horizontalAlignment?: string;
@@ -100,7 +71,7 @@ interface Props {
   enabled?: boolean;
 }
 
-function layout(props: Props, row = false): ViewStyle {
+function layout(props: Props, row = false): FrameStyle {
   const arrangement = row ? props.horizontalArrangement : props.verticalArrangement;
   const alignment = row ? props.verticalAlignment : props.horizontalAlignment;
 
@@ -113,39 +84,34 @@ function layout(props: Props, row = false): ViewStyle {
         : arrangement === "center"
           ? "center"
           : "flex-start",
-    alignItems: alignment === "center" ? "center" : alignment === "end" ? "flex-end" : "stretch",
+    alignItems:
+      alignment === "center"
+        ? "center"
+        : alignment === "end" || alignment === "bottom"
+          ? "flex-end"
+          : "stretch",
   };
 }
 
 interface FrameProps {
   options: Props;
-  base: ViewStyle;
+  base: FrameStyle;
 }
 
 function Frame({ options: props, base }: FrameProps) {
   const mods = props.modifiers ?? [];
-  const action = mods.find((m) => m.press);
-  const styles = [base, ...mods.map((m) => m.style)];
-  const label = mods.find((m) => m.label)?.label;
+  const attributes: Modifier = {};
+  const style = { ...base };
 
-  if (action) {
-    return (
-      <Pressable
-        accessibilityRole={action.checked === undefined ? "button" : "switch"}
-        aria-checked={action.checked}
-        accessibilityLabel={label}
-        onPress={action.press}
-        style={styles}
-      >
-        {props.children}
-      </Pressable>
-    );
+  for (const mod of mods) {
+    Object.assign(attributes, mod);
+    Object.assign(style, mod.style);
   }
 
   return (
-    <View style={styles} accessibilityLabel={label}>
+    <Stack {...attributes} style={style}>
       {props.children}
-    </View>
+    </Stack>
   );
 }
 
@@ -158,7 +124,12 @@ export function Row(props: Props) {
 }
 
 export function FlowRow(props: Props) {
-  return <Frame options={props} base={{ ...layout(props, true), flexWrap: "wrap", rowGap: 6 }} />;
+  return (
+    <Frame
+      options={props}
+      base={{ ...layout(props, true), flexWrap: "wrap", rowGap: gap(props.verticalArrangement, 6) }}
+    />
+  );
 }
 
 export function Card(props: Props) {
@@ -177,7 +148,7 @@ interface DividerProps {
 }
 
 export function HorizontalDivider({ color }: DividerProps) {
-  return <View style={{ height: 1, backgroundColor: color }} />;
+  return <Stack style={{ height: 1, alignSelf: "stretch", backgroundColor: color }} />;
 }
 
 interface ProgressProps {
@@ -187,24 +158,7 @@ interface ProgressProps {
 export function LinearProgressIndicator({ progress }: ProgressProps) {
   const c = useMaterialColors();
 
-  return (
-    <View
-      style={{
-        height: 6,
-        backgroundColor: c.surfaceContainerHighest,
-        borderRadius: 6,
-        overflow: "hidden",
-      }}
-    >
-      <View
-        style={{
-          height: 6,
-          width: `${Math.min(100, 100 * progress)}%`,
-          backgroundColor: c.primary,
-        }}
-      />
-    </View>
-  );
+  return <Progress value={progress} color={c.primary} track={c.surfaceContainerHighest} />;
 }
 
 const sizes = new Map(
@@ -223,7 +177,14 @@ const sizes = new Map(
 
 interface TextProps extends Props {
   color?: string;
-  style?: { fontSize?: number; fontWeight?: TextStyle["fontWeight"]; typography?: string };
+  style?: {
+    textAlign?: "center" | "right" | "left";
+    fontSize?: number;
+    fontWeight?: UniversalTextStyle["fontWeight"];
+    typography?: string;
+    letterSpacing?: number;
+    lineHeight?: number;
+  };
   maxLines?: number;
 }
 
@@ -231,17 +192,23 @@ export function Text({ style, color, children, maxLines }: TextProps) {
   const c = useMaterialColors();
   const ink = useContext(Ink);
 
+  const title =
+    !ink && (style?.typography?.startsWith("headline") || style?.typography === "titleLarge");
+
   return (
     <Label
+      heading={title}
       numberOfLines={maxLines}
-      style={{
+      textStyle={{
         color: color ?? ink ?? c.onSurface,
         fontSize: style?.fontSize ?? sizes.get(style?.typography ?? "") ?? 16,
+        lineHeight: style?.lineHeight ?? (style?.typography === "bodyLarge" ? 22 : undefined),
         fontWeight: style?.fontWeight ?? (ink ? "600" : "400"),
-        flexShrink: 1,
+        letterSpacing: style?.letterSpacing,
+        textAlign: style?.textAlign,
       }}
     >
-      {children}
+      {Children.toArray(children).map(String).join("")}
     </Label>
   );
 }
@@ -249,46 +216,46 @@ export function Text({ style, color, children, maxLines }: TextProps) {
 function useControl(props: Props, kind: "filled" | "tonal" | "plain" | "choice" | "tab") {
   const c = useMaterialColors();
   const { colors, modifiers = [], selected, onClick, enabled = true } = props;
-  const active = kind === "filled" || selected;
+  const tab = kind === "tab";
+  const horizontal = useContext(WideNav);
+  const defaults = buttonColors(c, kind, selected);
 
   const backgroundColor =
+    (!enabled ? colors?.disabledContainerColor : undefined) ??
     colors?.containerColor ??
-    (active
-      ? c.primary
-      : kind === "plain" || kind === "tab"
-        ? "transparent"
-        : c.surfaceContainerHighest);
+    defaults.fill;
 
   const ink =
-    colors?.contentColor ?? (active ? c.onPrimary : kind === "plain" ? c.primary : c.onSurface);
+    (!enabled ? colors?.disabledContentColor : undefined) ?? colors?.contentColor ?? defaults.ink;
+
+  const style: FrameStyle = {
+    backgroundColor,
+    minHeight: 48,
+    borderRadius: 12,
+    flexDirection: tab && !horizontal ? "column" : "row",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: props.contentPadding?.start ?? (tab && !horizontal ? 1 : 12),
+    paddingVertical: 8,
+    gap: tab && !horizontal ? 3 : props.contentPadding ? 0 : 8,
+    minWidth: 0,
+    flex: kind === "choice" || (tab && !horizontal) ? 1 : undefined,
+  };
+
+  for (const mod of modifiers) {
+    Object.assign(style, mod.style);
+  }
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      aria-selected={selected}
-      aria-disabled={!enabled}
+    <Stack
+      selected={selected}
       disabled={!enabled}
-      onPress={onClick}
-      accessibilityLabel={modifiers.find((m) => m.label)?.label}
-      style={({ pressed }) => [
-        {
-          backgroundColor,
-          minHeight: 44,
-          borderRadius: 18,
-          justifyContent: "center",
-          alignItems: "center",
-          paddingHorizontal: kind === "tab" ? 1 : 8,
-          paddingVertical: 8,
-          gap: 3,
-          minWidth: 0,
-          opacity: enabled ? (pressed ? 0.7 : 1) : 0.52,
-          flex: kind === "choice" || kind === "tab" ? 1 : undefined,
-        },
-        ...modifiers.map((m) => m.style),
-      ]}
+      press={onClick}
+      label={modifiers.find((m) => m.label)?.label}
+      style={style}
     >
       <Ink.Provider value={ink}>{props.children}</Ink.Provider>
-    </Pressable>
+    </Stack>
   );
 }
 
@@ -308,7 +275,6 @@ export const IconButton = TextButton;
 
 const Content = Fragment;
 
-export const RNHostView = Content;
 export const FilterChip = Object.assign(FilledTonalButton, { Label: Content });
 
 export const SegmentedButton = Object.assign((props: Props) => useControl(props, "choice"), {
@@ -322,30 +288,55 @@ export function SingleChoiceSegmentedButtonRow(props: Props) {
 interface IconProps {
   source: SymbolName;
   contentDescription?: string;
+  size?: number;
+  tint?: string;
 }
 
-export function Icon({ source, contentDescription }: IconProps) {
-  return <Glyph name={source} color={useContext(Ink)} label={contentDescription} />;
+export function Icon({ source, contentDescription, size, tint }: IconProps) {
+  const ink = useContext(Ink);
+
+  return <Glyph name={source} size={size} color={tint ?? ink} label={contentDescription} />;
 }
+
+const WideNav = createContext(false);
 
 export function NavigationBar({ children }: Props) {
   const c = useMaterialColors();
+  const { width, fontScale } = useWindowDimensions();
+  const wide = width / fontScale >= WIDE_SCREEN;
 
   return (
-    <View
+    <Stack
       style={{
         backgroundColor: c.surfaceContainerLow,
-        padding: 8,
-        borderTopColor: c.outlineVariant,
-        borderTopWidth: 1,
+        paddingVertical: wide ? 12 : 6,
+        paddingHorizontal: wide ? 24 : 8,
       }}
     >
-      <View
-        style={{ flexDirection: "row", width: "100%", maxWidth: 680, alignSelf: "center", gap: 4 }}
+      <Stack
+        navigation
+        style={{
+          flexDirection: "row",
+          width: "100%",
+          maxWidth: wide ? TRAIN_WIDTH : 680,
+          alignSelf: "center",
+          alignItems: "center",
+          gap: 4,
+        }}
       >
-        {children}
-      </View>
-    </View>
+        {wide ? (
+          <Stack style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Stack style={{ backgroundColor: c.primary, borderRadius: 11, padding: 9 }}>
+              <Glyph name="fitness_center" size={23} color={c.onPrimary} />
+            </Stack>
+            <Label heading textStyle={{ fontSize: 21, fontWeight: "700", color: c.onSurface }}>
+              Set &amp; Signal
+            </Label>
+          </Stack>
+        ) : null}
+        <WideNav.Provider value={wide}>{children}</WideNav.Provider>
+      </Stack>
+    </Stack>
   );
 }
 
@@ -356,83 +347,77 @@ export const NavigationBarItem = Object.assign((props: Props) => useControl(prop
 
 function Bar({ children }: Props) {
   return (
-    <View
+    <Stack
       style={{
         width: "100%",
         maxWidth: 680,
         alignSelf: "center",
         paddingHorizontal: 18,
-        minHeight: 68,
+        minHeight: 62,
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
       }}
     >
       {children}
-    </View>
+    </Stack>
   );
 }
 
 function Title({ children }: Props) {
-  return <View style={{ flex: 1 }}>{children}</View>;
+  return <Stack style={{ flex: 1 }}>{children}</Stack>;
 }
 
 export const TopAppBar = Object.assign(Bar, { Title, NavigationIcon: Content, Actions: Content });
 
-export const ListItem = Object.assign(
-  (props: Props) => (
-    <Frame
-      options={props}
-      base={{ padding: 16, gap: 4, borderBottomWidth: 1, borderBottomColor: "#88998833" }}
-    />
-  ),
-  { HeadlineContent: Content, SupportingContent: Content, TrailingContent: Content },
-);
-
-interface SwitchProps {
-  value: boolean;
-}
-
-export function Switch({ value }: SwitchProps) {
+function TrailingContent({ children }: Props) {
   const c = useMaterialColors();
 
+  return <Ink.Provider value={c.primary}>{children}</Ink.Provider>;
+}
+
+function ListRow({ children, ...props }: Props) {
+  const items = Children.toArray(children);
+  const trailing = items.find((item) => isValidElement(item) && item.type === TrailingContent);
+
   return (
-    <View
-      style={{
-        width: 42,
-        borderRadius: 14,
-        backgroundColor: value ? c.primary : c.outlineVariant,
-        padding: 4,
-        alignItems: value ? "flex-end" : "flex-start",
-      }}
+    <Row
+      {...props}
+      modifiers={[...(props.modifiers ?? []), { style: { padding: 16 } }]}
+      horizontalArrangement={{ spacedBy: 12 }}
+      verticalAlignment="center"
     >
-      <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: c.background }} />
-    </View>
+      <Stack style={{ flex: 1, gap: 4 }}>{items.filter((item) => item !== trailing)}</Stack>
+      {trailing}
+    </Row>
   );
 }
 
-interface ScrollProps extends Props {
-  contentPadding?: { top: number; bottom: number; start: number; end: number };
-}
+export const ListItem = Object.assign(ListRow, {
+  HeadlineContent: Content,
+  SupportingContent: Content,
+  TrailingContent,
+});
 
-function Page({ children, contentPadding, verticalArrangement }: ScrollProps) {
+function Page({ children, contentPadding, verticalArrangement }: Props) {
   return (
-    <ScrollView
-      style={{ flex: 1, minHeight: 0 }}
-      contentContainerStyle={{
-        alignSelf: "center",
-        width: "100%",
-        maxWidth: 680,
-        paddingHorizontal: 16,
-        paddingTop: contentPadding?.top,
-        paddingBottom: contentPadding?.bottom,
-        gap: gap(verticalArrangement, 10),
-      }}
-    >
-      {children}
+    <ScrollView style={pageStyle}>
+      <Stack
+        style={{
+          width: "100%",
+          paddingHorizontal: contentPadding?.start ?? 16,
+          paddingTop: contentPadding?.top,
+          paddingBottom: contentPadding?.bottom,
+          gap: gap(verticalArrangement, 10),
+        }}
+      >
+        {children}
+      </Stack>
     </ScrollView>
   );
 }
+
+const pageStyle = { flex: 1, minHeight: 0, width: "100%" } as const;
 
 interface ItemsProps<T> {
   data: T[];
@@ -452,18 +437,18 @@ function Items<T>({ data, keyExtractor, children }: ItemsProps<T>) {
 
 export const LazyColumn = Object.assign(Page, { Items });
 
-export function useNativeState(initial: string) {
-  const [value, set] = useState(initial);
-
-  return { get: () => value, set };
-}
-
 interface FieldProps extends Props {
-  value: ReturnType<typeof useNativeState>;
+  value: ObservableState<string>;
   onValueChange: (text: string) => void;
   singleLine: boolean;
   maxLength: number;
   keyboardOptions: { keyboardType: string };
+}
+
+function SupportingText({ children }: Props) {
+  const c = useMaterialColors();
+
+  return <Ink.Provider value={c.error}>{children}</Ink.Provider>;
 }
 
 function Field({
@@ -476,13 +461,24 @@ function Field({
   keyboardOptions,
 }: FieldProps) {
   const c = useMaterialColors();
+  const items = Children.toArray(children);
+  const support = items.find((item) => isValidElement(item) && item.type === SupportingText);
 
   return (
-    <View style={{ gap: 6 }}>
-      {children}
+    <Stack style={{ gap: 6, alignSelf: "stretch" }}>
+      <Stack
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 6,
+        }}
+      >
+        {items.filter((item) => item !== support)}
+      </Stack>
       <TextInput
         accessibilityLabel={modifiers?.find((modifier) => modifier.label)?.label}
-        value={value.get()}
+        value={value}
         onChangeText={onValueChange}
         multiline={!singleLine}
         maxLength={maxLength}
@@ -490,20 +486,24 @@ function Field({
         style={{
           padding: 13,
           borderWidth: 1,
-          borderColor: c.outlineVariant,
+          borderColor: support ? c.error : c.outlineVariant,
           borderRadius: 10,
-          color: c.onSurface,
-          fontSize: 16,
+          height: singleLine ? 48 : 96,
+          width: "100%",
+          backgroundColor: c.surfaceContainerLow,
         }}
+        textStyle={{ color: c.onSurface, fontSize: 16 }}
+        cursorColor={c.primary}
       />
-    </View>
+      {support}
+    </Stack>
   );
 }
 
 export const OutlinedTextField = Object.assign(Field, {
   Label: Content,
   Suffix: Content,
-  SupportingText: Content,
+  SupportingText,
 });
 
 interface ModalProps extends Props {
@@ -513,44 +513,32 @@ interface ModalProps extends Props {
 export function ModalBottomSheet({ children, onDismissRequest }: ModalProps) {
   const c = useMaterialColors();
 
+  const body = (
+    <Stack style={{ width: "100%", maxWidth: 560, alignSelf: "center", gap: 14 }}>{children}</Stack>
+  );
+
   return (
-    <Modal transparent visible onRequestClose={onDismissRequest} animationType="fade">
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: "#0006",
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <Pressable
-          accessibilityLabel="Dismiss"
-          accessibilityRole="button"
-          style={{ position: "absolute", inset: 0 }}
-          onPress={onDismissRequest}
-        />
-        <View
-          style={{
-            width: "92%",
-            maxWidth: 540,
-            maxHeight: "85%",
-            backgroundColor: c.surfaceContainerLow,
-            borderRadius: 22,
-          }}
-        >
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ padding: 16, gap: 14 }}
-          >
-            {children}
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+    <BottomSheet
+      isPresented
+      onDismiss={onDismissRequest}
+      containerColor={c.surfaceContainerLow}
+      contentPadding={0}
+      snapPoints={Platform.OS === "ios" ? [{ fraction: 0.76 }, "full"] : undefined}
+    >
+      {Platform.OS === "ios" ? <ScrollView>{body}</ScrollView> : body}
+    </BottomSheet>
   );
 }
 
-export const AlertDialog = Object.assign(ModalBottomSheet, {
+function Confirmation({ children, onDismissRequest }: ModalProps) {
+  return (
+    <ModalBottomSheet onDismissRequest={onDismissRequest}>
+      <Stack style={{ padding: 20, gap: 14, alignSelf: "stretch" }}>{children}</Stack>
+    </ModalBottomSheet>
+  );
+}
+
+export const AlertDialog = Object.assign(Confirmation, {
   Title: Content,
   Text: Content,
   ConfirmButton: Content,
@@ -581,8 +569,8 @@ export function SnackbarHost({ ref }: SnackbarProps) {
   }, [message]);
 
   return message ? (
-    <View accessibilityLiveRegion="polite" style={{ backgroundColor: "#173e32", padding: 12 }}>
-      <Label style={{ color: "white" }}>{message}</Label>
-    </View>
+    <Stack live style={{ backgroundColor: "#34353a", padding: 12 }}>
+      <Label textStyle={{ color: "white" }}>{message}</Label>
+    </Stack>
   ) : null;
 }

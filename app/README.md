@@ -6,6 +6,18 @@ One React Native package serves [Set & Signal](../README.md) on Android, iOS and
 Signed in to a Set & Signal server, it also records and syncs planned routines and can
 publish Garmin workouts. Design rules are in [DESIGN.md](DESIGN.md).
 
+## Workout screens
+
+The five tabs and planner use [Expo UI](https://docs.expo.dev/versions/latest/sdk/ui/universal/).
+The Android entry sets the Compose theme. iOS and web share the universal
+controls in `src/native/controls.tsx`. The iOS stack applies SwiftUI layout
+and accessibility modifiers, and the web stack supplies browser semantics.
+Each platform has one Host at the root. Keep screen content in the same tree
+so the timer, editors and sheets use the same theme as the workout.
+
+Color roles live in `src/components/palette.ts`. New profiles default to Dark.
+Existing Light, Dark and System preferences carry over.
+
 ## Develop
 
 Use Node 24+ and pnpm 12. Android needs JDK 17 and Android SDK 37. iOS needs macOS, Xcode and CocoaPods. Run these commands from this directory.

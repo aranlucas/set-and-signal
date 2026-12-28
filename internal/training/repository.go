@@ -243,6 +243,14 @@ func mergeTrainingData(raw jsontext.Value, data TrainingData) (jsontext.Value, e
 	if err := json.Unmarshal(encoded, &known); err != nil {
 		return nil, err
 	}
+	// Normalized defaults are for readers. Creating absent records on a
+	// workout finalization would conflict with the next queued plan edit,
+	// whose expected order/routines and field/unit can both be absent.
+	for key, value := range known {
+		if _, exists := doc[key]; !exists && (string(value) == "[]" || string(value) == "{}" || (key == "unit" && data.Unit == "lb")) {
+			delete(known, key)
+		}
+	}
 	// Remove every field owned by the typed graph before merging it back. This
 	// matters for omitempty fields: setting TargetW (or another optional field)
 	// to nil must clear the persisted value rather than silently retaining it.

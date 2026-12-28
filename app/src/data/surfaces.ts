@@ -75,7 +75,7 @@ export function syncWorkoutNotification(state: AppState, enabled: boolean) {
         ongoing: true,
         title: props.title,
         text: props.status,
-        color: "#216B53",
+        color: "#FF863C",
       });
 
       return true;

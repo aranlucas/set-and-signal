@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { ConvexClient } from "convex/browser";
 import * as SecureStore from "expo-secure-store";
-import { restoreCloudSession, signOut, synchronize } from "../src/data/cloud";
+import { cloudSnapshot, restoreCloudSession, signOut, synchronize } from "../src/data/cloud";
 import { cloudDatabase, loadState } from "../src/data/storage";
 import { pendingBatches, queueCloudChanges } from "../src/data/cloud-storage";
 
@@ -19,6 +19,45 @@ function credentials(id: string) {
 afterEach(async () => {
   await signOut();
   vi.restoreAllMocks();
+});
+
+it("sends schedule edits queued while the first save is in flight", async () => {
+  loadState();
+  const db = cloudDatabase();
+  db.runSync("DELETE FROM cloud_queue");
+  const gate = Promise.withResolvers<null>();
+
+  const writes = vi
+    .spyOn(ConvexClient.prototype, "mutation")
+    .mockImplementationOnce(() => gate.promise)
+    .mockResolvedValue(null);
+
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ userId: "alice", token: "fixture", url: "https://fixture.convex.cloud" }),
+  );
+  vi.spyOn(SecureStore, "getItemAsync").mockResolvedValue(credentials("alice"));
+  await restoreCloudSession({ disabled: true });
+  const key = "field/fivefoldDays";
+  queueCloudChanges(db, "alice", [{ key, expected: null, value: "[1]" }]);
+  const first = synchronize();
+  expect(writes).toHaveBeenCalledTimes(1);
+  queueCloudChanges(db, "alice", [{ key, expected: "[1]", value: "[1,3,5]" }]);
+  const second = synchronize();
+  gate.resolve(null);
+  await Promise.all([first, second]);
+  expect(writes).toHaveBeenCalledTimes(2);
+  expect(writes.mock.calls[1][1]).toMatchObject({
+    changes: [{ key, expected: "[1]", value: "[1,3,5]" }],
+  });
+  expect(pendingBatches(db, "alice")).toEqual([]);
+  expect(cloudSnapshot()).toMatchObject({
+    phase: "saved",
+    pending: 0,
+    profile: { fivefoldDays: [1, 3, 5] },
+  });
+  const saved = cloudSnapshot();
+  await synchronize();
+  expect(cloudSnapshot()).toBe(saved);
 });
 
 it.each(["mutation", "finalization"])(
