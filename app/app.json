@@ -19,6 +19,8 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.WRITE_EXERCISE",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
         "android.permission.USE_EXACT_ALARM",
@@ -33,6 +35,14 @@
       "allowBackup": false
     },
     "plugins": [
+      "react-native-health-connect",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Import weight measurements you select into your training log.",
+          "NSHealthUpdateUsageDescription": "Save completed workouts to Apple Health when you choose to export them."
+        }
+      ],
       "expo-status-bar",
       "expo-sqlite",
       [

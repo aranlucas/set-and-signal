@@ -163,10 +163,11 @@ export function readSession(
   const mode = modeOf({ ...target, id: entry ? entry.id : undefined });
   // Warm-up sets are preparation, not performance: a policy judges the working sets alone,
   // or three ramp sets would satisfy "every set hit" on their own.
-  const loggedSets = (entry?.sets || []).filter((set) => !isWarmup(set));
-  const plannedSets = target.sets || loggedSets.length;
+  const work = (entry?.sets || []).filter((set) => !isWarmup(set));
+  const loggedSets = target.backoff ? work.slice(0, 1) : work;
+  const plannedSets = target.backoff ? 1 : target.sets || loggedSets.length;
   const hasEnoughSets = loggedSets.length >= plannedSets;
-  const weight = sessionLoad(entry, fallback);
+  const weight = target.backoff ? (loggedSets[0]?.w ?? 0) : sessionLoad(entry, fallback);
 
   if (mode === "time") {
     const goal = target.sec || 0;
@@ -655,7 +656,7 @@ export function syncSourceRoutineWeights<T extends SyncSourceRoutineWeightsResul
   return {
     ...routine,
     ex: routine.ex.map((cfg) => {
-      if (!wanted.has(cfg.id)) {
+      if (cfg.program || !wanted.has(cfg.id)) {
         return cfg;
       }
 

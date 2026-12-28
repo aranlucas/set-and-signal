@@ -26,6 +26,7 @@ export function RestTimer({ rest, haptics, nextLabel, onExtend, onSkip }: RestTi
   const announced = useRef(false);
   const c = useMaterialColors();
   const inset = useContentInset();
+  const overtime = Math.floor((now - rest.endsAt) / 1000);
   const remaining = Math.max(0, Math.ceil((rest.endsAt - now) / 1000));
   useEffect(() => {
     announced.current = false;
@@ -38,11 +39,7 @@ export function RestTimer({ rest, haptics, nextLabel, onExtend, onSkip }: RestTi
       setNow(t);
       const left = rest.endsAt - t;
 
-      if (left <= 0) {
-        return;
-      }
-
-      tick = setTimeout(schedule, (left % 1000 || 1000) + 5);
+      tick = setTimeout(schedule, (((left % 1000) + 1000) % 1000 || 1000) + 5);
     };
 
     tick = setTimeout(schedule, 0);
@@ -92,7 +89,9 @@ export function RestTimer({ rest, haptics, nextLabel, onExtend, onSkip }: RestTi
             <Text style={{ typography: "titleLarge", fontWeight: "600" }}>
               {remaining
                 ? `Rest ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`
-                : "Ready"}
+                : overtime > 0
+                  ? `Ready +${Math.floor(overtime / 60)}:${String(overtime % 60).padStart(2, "0")}`
+                  : "Ready"}
             </Text>
           </Column>
           <Row>

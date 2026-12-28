@@ -254,6 +254,12 @@ export function validSessionConfig(config: ExConfig) {
   const limit = mode === "cardio" ? 180 : mode === "time" ? 600 : 100;
 
   return (
+    (!config.backoff || (config.backoff <= 100 && !config.program)) &&
+    (!config.maxSets ||
+      (Number.isInteger(config.maxSets) &&
+        config.maxSets >= config.sets &&
+        config.maxSets <= 12)) &&
+    (!config.repsMax || !config.repsMin || config.repsMax >= config.repsMin) &&
     Number.isInteger(config.sets) &&
     config.sets >= 1 &&
     config.sets <= 12 &&

@@ -10,7 +10,13 @@ import { toCSV } from "../domain/csv";
 export function shareTrainingFile(contents: string, name: string) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
-    new Blob([contents], { type: name.endsWith(".csv") ? "text/csv" : "application/json" }),
+    new Blob([contents], {
+      type: name.endsWith(".svg")
+        ? "image/svg+xml"
+        : name.endsWith(".csv")
+          ? "text/csv"
+          : "application/json",
+    }),
   );
   link.download = name;
   link.click();

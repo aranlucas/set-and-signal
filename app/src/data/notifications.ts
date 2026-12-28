@@ -1,3 +1,4 @@
+import { z } from "zod";
 import * as Notifications from "expo-notifications";
 import { NAMES, type Rest } from "../domain/workout";
 
@@ -40,11 +41,25 @@ export function syncRestAlert(rest: Rest | null, enabled: boolean, onError: () =
         return false;
       }
 
+      await Notifications.setNotificationCategoryAsync("rest-controls", [
+        {
+          identifier: "rest-extend",
+          buttonTitle: "+30 seconds",
+          options: { opensAppToForeground: true },
+        },
+        {
+          identifier: "rest-dismiss",
+          buttonTitle: "End rest",
+          options: { opensAppToForeground: true },
+        },
+      ]);
       await Notifications.scheduleNotificationAsync({
         identifier: "fivefold-rest",
         content: {
           title: "Ready for your next set",
           body: NAMES[rest.lift],
+          categoryIdentifier: "rest-controls",
+          data: { deadline: rest.endsAt },
           sound: "default",
         },
         trigger: {
@@ -65,4 +80,31 @@ export function syncRestAlert(rest: Rest | null, enabled: boolean, onError: () =
 
       return false;
     });
+}
+
+export function listenRestControls(act: (deadline: number, extend: boolean) => void) {
+  const handle = (response: Notifications.NotificationResponse | null) => {
+    if (!response) {
+      return;
+    }
+
+    const { actionIdentifier, notification } = response;
+
+    if (actionIdentifier !== "rest-extend" && actionIdentifier !== "rest-dismiss") {
+      return;
+    }
+
+    const deadline = z.number().safeParse(notification.request.content.data?.deadline);
+
+    if (deadline.success) {
+      act(deadline.data, actionIdentifier === "rest-extend");
+    }
+
+    Notifications.clearLastNotificationResponse();
+  };
+
+  const listener = Notifications.addNotificationResponseReceivedListener(handle);
+  handle(Notifications.getLastNotificationResponse());
+
+  return () => listener.remove();
 }

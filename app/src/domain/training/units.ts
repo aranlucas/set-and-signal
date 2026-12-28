@@ -13,7 +13,7 @@ export function changeProfileUnit(state: AppState, unit: Unit): void {
   const seen = new WeakSet<object>();
   const load = (value: number) => convertLoad(value, from, unit);
 
-  const config = (value: Pick<ExConfig, "weight" | "inc">) => {
+  const config = (value: Pick<ExConfig, "weight" | "inc" | "trainingMax">) => {
     if (seen.has(value)) {
       return;
     }
@@ -22,6 +22,10 @@ export function changeProfileUnit(state: AppState, unit: Unit): void {
 
     if (value.weight !== undefined) {
       value.weight = load(value.weight);
+    }
+
+    if (value.trainingMax !== undefined) {
+      value.trainingMax = load(value.trainingMax);
     }
 
     if (value.inc !== undefined) {
@@ -55,7 +59,20 @@ export function changeProfileUnit(state: AppState, unit: Unit): void {
     }
   };
 
-  for (const routine of state.routines) {
+  for (const gym of state.gyms ?? []) {
+    gym.plates.bar = load(gym.plates.bar);
+    gym.plates.avail = gym.plates.avail.map(load);
+    gym.dumbbells = gym.dumbbells.map(load);
+
+    for (const [key, weights] of Object.entries(gym.stacks)) {
+      gym.stacks[key] = weights.map(load);
+    }
+  }
+
+  for (const routine of [
+    ...state.routines,
+    ...(state.active?.original ? [state.active.original] : []),
+  ]) {
     for (const exercise of routine.ex) {
       if ((exercise.prog ?? routine.prog) === "fivefold" && !exercise.fivefold) {
         exercise.fivefold = {

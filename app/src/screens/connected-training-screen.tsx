@@ -1,3 +1,5 @@
+import { prescribe, gymExercise } from "@/domain/training/programs";
+import { decode } from "../planner/model";
 import catalog from "@set-and-signal/training/catalog";
 import { useEffect, useMemo, useState } from "react";
 import { Column, Row, Text } from "../components/compose";
@@ -76,6 +78,50 @@ const strengthPlan = (account: HostedProfile, routine: HostedRoutine): StrengthP
     };
   }),
 });
+
+function watchPlan(account: HostedProfile, routine: HostedRoutine, raw: string) {
+  const plan = strengthPlan(account, routine);
+  const state = decode(raw);
+  const source = state.routines.find((r) => r.id === routine.id);
+
+  if (
+    !source ||
+    !(
+      state.gymId ||
+      source.ex.some((e) => Boolean(e.program) || Boolean(e.backoff) || Boolean(e.failure))
+    )
+  ) {
+    return plan;
+  }
+
+  plan.exercises = plan.exercises.flatMap((item, i) => {
+    const cfg = gymExercise(state, source.ex[i]);
+    const { sets } = prescribe(state, cfg, source);
+
+    return sets.map((set, j) => {
+      if (!("r" in set)) {
+        throw new Error("Only strength sets can be sent.");
+      }
+
+      return {
+        ...item,
+        id: cfg.id,
+        name:
+          (cfg.id === item.id ? item.name : (catalog.find((e) => e.id === cfg.id)?.n ?? cfg.id)) +
+          " " +
+          (j + 1) +
+          "/" +
+          sets.length +
+          (set.amrap ? " AMRAP" : ""),
+        sets: 1,
+        weight: set.w,
+        reps: set.r,
+      };
+    });
+  });
+
+  return plan;
+}
 
 export function ConnectedTrainingScreen() {
   const cloud = useCloud();
@@ -460,6 +506,8 @@ interface CloudWorkoutPlanProps {
 }
 
 function CloudWorkoutPlan({ data, begin, busy, setPrepared, setError }: CloudWorkoutPlanProps) {
+  const cloud = useCloud();
+
   return (
     <>
       <Panel>
@@ -484,7 +532,9 @@ function CloudWorkoutPlan({ data, begin, busy, setPrepared, setError }: CloudWor
             disabled={busy}
             onPress={() => {
               try {
-                setPrepared(garminStrengthWorkout(strengthPlan(data, routine)));
+                setPrepared(
+                  garminStrengthWorkout(watchPlan(data, routine, JSON.stringify(cloud.profile))),
+                );
                 setError("");
               } catch (cause) {
                 setError(cause instanceof Error ? cause.message : "Could not prepare workout");

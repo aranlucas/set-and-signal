@@ -10,6 +10,8 @@ import { Recorder, Log } from "./workout";
 import { Calendar, Recovery, Body } from "./progress";
 import { Library, Templates, Editor, Adapt } from "./routines";
 import { Theme, Card, Info, Title, Button, Row, Input, useColors, type ScreenProps } from "./ui";
+import { Modules, Gyms, GymPicker, Lifts } from "./preferences";
+import { autoBackup } from "./remote-backup";
 import { Admin } from "./admin";
 import { Tools, Transfer, Coach } from "./tools";
 
@@ -18,7 +20,8 @@ interface Navigation {
   go: (route: string) => void;
 }
 
-function Dashboard({ state, go }: ScreenProps) {
+function Dashboard(props: ScreenProps) {
+  const { state, go } = props;
   const cloud = useCloud();
   const today = effectiveSessions(state, todayISO());
 
@@ -26,6 +29,7 @@ function Dashboard({ state, go }: ScreenProps) {
     <>
       <Card>
         <Title>Training plan</Title>
+        <GymPicker {...props} />
         {state.active ? (
           <Button active onPress={() => go("workout")}>
             Resume {state.active.name}
@@ -48,6 +52,7 @@ function Dashboard({ state, go }: ScreenProps) {
       <Card>
         <Row>
           {[
+            ["gyms", "Gyms"],
             ["library", "Exercise library"],
             ["history", "Workout history"],
             ["stats", "Training stats"],
@@ -56,11 +61,13 @@ function Dashboard({ state, go }: ScreenProps) {
             ["tools", "Tools"],
             ["settings", "Planner settings"],
             ["transfer", "Import & export"],
-          ].map(([path, name]) => (
-            <Button key={path} onPress={() => go(path)}>
-              {name}
-            </Button>
-          ))}
+          ].map(([path, name]) =>
+            state.hidden?.includes(path) ? null : (
+              <Button key={path} onPress={() => go(path)}>
+                {name}
+              </Button>
+            ),
+          )}
         </Row>
         <Button onPress={() => go("account")}>Your training account</Button>
         {cloud.user?.admin ? <Button onPress={() => go("admin")}>Administration</Button> : null}
@@ -77,7 +84,9 @@ function Dashboard({ state, go }: ScreenProps) {
             </Button>
             <Button onPress={() => go("plan/r/" + r.id)}>Edit</Button>
             <Button onPress={() => go("plan/session/" + r.id)}>Adapt</Button>
-            <Button onPress={() => go("ai/" + r.id)}>Coach</Button>
+            {!state.hidden?.includes("ai") ? (
+              <Button onPress={() => go("ai/" + r.id)}>Coach</Button>
+            ) : null}
           </Row>
         </Card>
       ))}
@@ -90,6 +99,10 @@ function Route(props: ScreenProps & RouteProps) {
   const parts = route.split("/");
   const id = parts.at(-1);
   const routine = state.routines.find((r) => r.id === id);
+
+  if (route === "gyms") {
+    return <Gyms {...props} />;
+  }
 
   if (route === "admin") {
     return <Admin {...props} />;
@@ -155,6 +168,8 @@ function Route(props: ScreenProps & RouteProps) {
   if (route === "settings") {
     return (
       <Card>
+        <Modules {...props} />
+        <Button onPress={() => go("gyms")}>Gyms</Button>
         <Title>Training units</Title>
         <Row>
           {(["kg", "lb"] as const).map((unit) => (
@@ -209,6 +224,7 @@ function Route(props: ScreenProps & RouteProps) {
     return (
       <Card>
         <Title>Training stats</Title>
+        <Lifts {...props} />
         <Info>
           {state.workouts.length} workouts ·{" "}
           {Math.round(state.workouts.reduce((n, w) => n + w.vol, 0))} {state.unit} lifted
@@ -258,6 +274,12 @@ function Content({ route, go }: Navigation) {
       saveProfile(owner, loaded, draft);
       report("");
       refresh({ owner, value: draft });
+
+      if (next === "complete") {
+        void autoBackup(owner, draft).catch(() =>
+          report("Workout saved. WebDAV backup failed. Check Import & export."),
+        );
+      }
 
       if (next) {
         go(next);

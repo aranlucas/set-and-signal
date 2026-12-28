@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HealthImport, PhotoLog } from "./extras";
 import { View } from "react-native";
 import { z } from "zod";
 import { todayISO, weekdayOf } from "@/shared/lib/format";
@@ -101,7 +102,7 @@ export function Calendar({ state, save, date }: ScreenProps & DateProps) {
   );
 }
 
-export function Body({ state, save }: ScreenProps) {
+export function Body({ state, save, fail }: ScreenProps) {
   const last = state.bodyweight.at(-1)?.w ?? (state.unit === "kg" ? 70 : 155);
   const [w, set] = useState(String(last));
   const [goal, target] = useState(state.targetW === null ? "" : String(state.targetW));
@@ -161,6 +162,8 @@ export function Body({ state, save }: ScreenProps) {
             </View>
           ))}
       </Card>
+      <HealthImport save={save} fail={fail} />
+      <PhotoLog fail={fail} />
       <Card>
         <Title>Measurements in cm</Title>
         <Row>

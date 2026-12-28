@@ -90,7 +90,7 @@ export async function shareTrainingFile(contents: string, name: string): Promise
   }
 
   await Sharing.shareAsync(file.uri, {
-    mimeType: "application/json",
+    mimeType: name.endsWith(".svg") ? "image/svg+xml" : "application/json",
     dialogTitle: "Save Set & Signal training",
   });
 }

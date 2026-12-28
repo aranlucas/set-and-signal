@@ -138,11 +138,20 @@ interface InputProps {
   value: string;
   set: (text: string) => void;
   number?: boolean;
+  secure?: boolean;
   multi?: boolean;
   hint?: string;
 }
 
-export function Input({ label, value, set, number = false, multi = false, hint }: InputProps) {
+export function Input({
+  label,
+  value,
+  set,
+  number = false,
+  multi = false,
+  secure = false,
+  hint,
+}: InputProps) {
   const c = useColors();
   const [editing, edit] = useState<string | null>(null);
 
@@ -165,6 +174,7 @@ export function Input({ label, value, set, number = false, multi = false, hint }
           set(number ? text.replace(",", ".") : text);
         }}
         keyboardType={number ? "decimal-pad" : "default"}
+        secureTextEntry={secure}
         multiline={multi}
         style={{
           borderColor: c.line,

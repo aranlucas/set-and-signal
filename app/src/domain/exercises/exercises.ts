@@ -77,7 +77,11 @@ export function normalizeSearchText(value: string): string {
     .replaceAll("&", " and ")
     .replaceAll(SEARCH_SEPARATORS_RE, " ")
     .trim()
-    .replaceAll(SEARCH_WHITESPACE_RE, " ");
+    .replaceAll(SEARCH_WHITESPACE_RE, " ")
+    .replaceAll(/\b(?:single|one) (arm|leg)\b/g, "unilateral $1")
+    .replaceAll(/\bdb\b/g, "dumbbell")
+    .replaceAll(/\bbb\b/g, "barbell")
+    .replaceAll(/\brdl\b/g, "romanian deadlift");
 }
 
 export function searchExercises<T extends SearchableExercise>(

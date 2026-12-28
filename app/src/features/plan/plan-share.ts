@@ -117,6 +117,23 @@ function cleanEx(exercise: ExConfig): ExConfig {
     cleanedConfig.sg = exercise.sg;
   }
 
+  const { backups, program, trainingMax, backoff, backoffReps, maxSets, failure, cue } = exercise;
+
+  for (const [key, value] of Object.entries({
+    backups,
+    program,
+    trainingMax,
+    backoff,
+    backoffReps,
+    maxSets,
+    failure,
+    cue,
+  })) {
+    if (value !== undefined) {
+      Object.assign(cleanedConfig, { [key]: value });
+    }
+  }
+
   return cleanedConfig;
 }
 
@@ -130,6 +147,7 @@ export function buildPlanBundle(
       {
         id: routine.id,
         name: routine.name,
+        note: routine.note,
         emoji: routine.emoji,
         ex: (routine.ex || []).map(cleanEx),
       },
@@ -137,7 +155,9 @@ export function buildPlanBundle(
     ),
   );
 
-  const usedIds = new Set(routines.flatMap((r) => r.ex.map((e) => e.id)));
+  const usedIds = new Set(
+    routines.flatMap((r) => r.ex.flatMap((e) => [e.id, ...(e.backups ?? [])])),
+  );
 
   const customEx: PlanBundleCustom[] = (appState.customEx || []).flatMap((c) =>
     usedIds.has(c.id)
@@ -292,12 +312,14 @@ export function mergePlan(
 
     const imported: AppState["routines"][number] = {
       id: newRoutineId,
+      note: routine.note,
       name: routine.name || translate("sharing.sharedRoutine", "Shared routine"),
       // A bundle routine may carry no emoji; Routine types it required, but an absent glyph
       // is exactly what the original stored and every consumer renders nothing for it.
       emoji: routine.emoji || "",
       ex: (routine.ex || []).map((exercise) => ({
         ...exercise,
+        backups: exercise.backups?.map((id) => exerciseIdMap[id] || id),
         id: exerciseIdMap[exercise.id] || exercise.id,
       })),
     };

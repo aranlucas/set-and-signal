@@ -205,3 +205,7 @@ export class AuthRequest {
     return Promise.resolve({ type: "success", params: { code: "fixture-code" } });
   }
 }
+
+export const setNotificationCategoryAsync = () => Promise.resolve();
+export const getLastNotificationResponse = () => null;
+export const addNotificationResponseReceivedListener = () => ({ remove() {} });

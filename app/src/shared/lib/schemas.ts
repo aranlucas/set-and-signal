@@ -60,6 +60,14 @@ const reminder = v.object({
 });
 
 export const exerciseConfig = v.object({
+  cue: v.optional(v.string()),
+  backups: v.optional(v.array(id)),
+  program: v.optional(v.picklist(["531", "block", "triple"])),
+  trainingMax: v.optional(nonNegativeNumber),
+  maxSets: v.optional(nonNegativeNumber),
+  backoff: v.optional(nonNegativeNumber),
+  backoffReps: v.optional(nonNegativeNumber),
+  failure: v.optional(v.picklist(["last", "all"])),
   fivefold: v.optional(
     v.object({
       unit: v.optional(unit),
@@ -97,6 +105,7 @@ export const sessionPlan = v.object({
 });
 
 export const routine = v.object({
+  note: v.optional(v.string()),
   id,
   name: v.string(),
   emoji: v.optional(v.string(), ""),
@@ -106,6 +115,8 @@ export const routine = v.object({
 });
 
 const repsSet = v.object({
+  left: v.optional(nonNegativeNumber),
+  amrap: v.optional(v.boolean()),
   recordedWeight: v.optional(nonNegativeNumber),
   done: v.boolean(),
   w: finiteNumber,
@@ -149,6 +160,10 @@ const prescription = v.object({
 });
 
 const activeEntry = v.object({
+  slot: v.optional(nonNegativeNumber),
+  edited: v.optional(v.boolean()),
+  initialSets: v.optional(positiveNumber),
+  explanation: v.optional(v.string()),
   id,
   sg: v.optional(id),
   target: exerciseConfig,
@@ -159,6 +174,8 @@ const activeEntry = v.object({
 });
 
 const activeWorkout = v.object({
+  original: v.optional(routine),
+  restUntil: v.optional(nonNegativeNumber),
   id,
   d: isoDate,
   start: finiteNumber,
@@ -244,7 +261,25 @@ const dayPlanEntry = v.union([
   v.object({ rest: v.optional(v.literal(false)), sessions: v.array(daySession) }),
 ]);
 
+const loads = v.array(v.pipe(finiteNumber, v.gtValue(0), v.maxValue(10000)));
+
 export const appState = v.object({
+  gyms: v.optional(
+    v.array(
+      v.object({
+        id,
+        name: v.string(),
+        equipment: v.array(v.string()),
+        plates: v.object({ on: v.boolean(), bar: nonNegativeNumber, avail: loads }),
+        dumbbells: loads,
+        stacks: v.record(id, loads),
+      }),
+    ),
+  ),
+  gymId: v.optional(id),
+  pins: v.optional(v.array(id)),
+  chart: v.optional(v.object({ id, metric: v.picklist(["load", "max"]), count: positiveNumber })),
+  hidden: v.optional(v.array(v.string())),
   fivefoldNext: v.optional(v.picklist(["A", "B"])),
   unit,
   restSec: finiteNumber,
@@ -383,6 +418,7 @@ export const planBundle = v.object({
     v.object({
       id,
       name: v.string(),
+      note: v.optional(v.string()),
       emoji: v.optional(v.string()),
       prog: v.optional(policy),
       ex: v.array(exerciseConfig),

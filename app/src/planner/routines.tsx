@@ -1,3 +1,4 @@
+import { currentGym } from "@/domain/training/programs";
 import { useState } from "react";
 import { allExercises, searchExercises } from "@/domain/exercises/exercises";
 import { defaultConfig, modeOf, cleanupSg } from "@/domain/training/history";
@@ -92,7 +93,20 @@ function Target({ cfg, change, unit }: ConfigProps) {
   const mode = modeOf(cfg);
 
   const numbers = (
-    key: "sets" | "weight" | "reps" | "sec" | "min" | "speed" | "inc" | "repsMin" | "repsMax",
+    key:
+      | "trainingMax"
+      | "backoff"
+      | "backoffReps"
+      | "maxSets"
+      | "sets"
+      | "weight"
+      | "reps"
+      | "sec"
+      | "min"
+      | "speed"
+      | "inc"
+      | "repsMin"
+      | "repsMax",
     label: string,
   ) => (
     <Input
@@ -126,7 +140,7 @@ function Target({ cfg, change, unit }: ConfigProps) {
       <Row>
         {numbers("sets", "Sets")}
         {mode === "reps"
-          ? numbers("reps", "Reps")
+          ? numbers("reps", cfg.side ? "Total reps (both sides)" : "Reps")
           : mode === "time"
             ? numbers("sec", "Seconds")
             : numbers("min", "Minutes")}
@@ -142,13 +156,58 @@ function Target({ cfg, change, unit }: ConfigProps) {
             ).map((policy) => (
               <Button
                 key={policy}
-                active={cfg.prog === policy}
-                onPress={() => change({ ...cfg, prog: policy })}
+                active={!cfg.program && cfg.prog === policy}
+                onPress={() => change({ ...cfg, program: undefined, prog: policy })}
               >
                 {policy}
               </Button>
             ))}
           </Row>
+          {mode === "reps" ? (
+            <>
+              <Row>
+                {(["531", "block", "triple"] as const).map((program) => (
+                  <Button
+                    key={program}
+                    active={cfg.program === program}
+                    onPress={() => change({ ...cfg, program, prog: "off", backoff: undefined })}
+                  >
+                    {program === "531"
+                      ? "5/3/1"
+                      : program === "block"
+                        ? "Accumulation / intensification"
+                        : "Triple progression"}
+                  </Button>
+                ))}
+              </Row>
+              {cfg.program === "triple" ? (
+                numbers("maxSets", "Maximum sets")
+              ) : cfg.program ? (
+                <>
+                  {numbers("trainingMax", "Training max (" + unit + ")")}
+                  <Info>Four sessions per cycle. Increment applies after each cycle.</Info>
+                </>
+              ) : null}
+              {!cfg.program ? (
+                <Row>
+                  {numbers("backoff", "Back-off % of top set")}
+                  {cfg.backoff ? numbers("backoffReps", "Back-off reps") : null}
+                </Row>
+              ) : null}
+              <Info>AMRAP · as many reps as possible</Info>
+              <Row>
+                {([undefined, "last", "all"] as const).map((value) => (
+                  <Button
+                    key={value ?? "none"}
+                    active={cfg.failure === value}
+                    onPress={() => change({ ...cfg, failure: value })}
+                  >
+                    {value === "all" ? "All sets" : value ? "Last set" : "Program default"}
+                  </Button>
+                ))}
+              </Row>
+            </>
+          ) : null}
           <Row>
             {numbers("inc", "Increment")}
             {mode === "reps" ? (
@@ -208,17 +267,42 @@ export function Editor(props: EditorProps) {
     () => routine ?? { id: uid(), name: "", emoji: "barbell", ex: [] },
   );
 
+  const [backup, selectBackup] = useState<number | null>(null);
   const [adding, choose] = useState(false);
   const [confirm, ask] = useState(false);
   const change = (ex: ExConfig[]) => set({ ...draft, ex });
 
-  if (adding) {
+  if (adding || backup !== null) {
     return (
       <>
-        <Button onPress={() => choose(false)}>Back to routine</Button>
+        <Button
+          onPress={() => {
+            choose(false);
+            selectBackup(null);
+          }}
+        >
+          Back to routine
+        </Button>
         <Library
           {...props}
           pick={(id) => {
+            if (backup !== null) {
+              const cfg = draft.ex[backup];
+
+              if (id !== cfg.id) {
+                change(
+                  draft.ex.with(backup, {
+                    ...cfg,
+                    backups: [...new Set([...(cfg.backups ?? []), id])],
+                  }),
+                );
+              }
+
+              selectBackup(null);
+
+              return;
+            }
+
             change([...draft.ex, { id, ...defaultConfig(id) }]);
             choose(false);
           }}
@@ -232,6 +316,11 @@ export function Editor(props: EditorProps) {
       <Card>
         <Title>{routine ? "Edit routine" : "New routine"}</Title>
         <Input label="Routine name" value={draft.name} set={(name) => set({ ...draft, name })} />
+        <Input
+          label="Routine notes"
+          value={draft.note ?? ""}
+          set={(note) => set({ ...draft, note })}
+        />
         <Info>
           {draft.ex.length} exercises · {estimateSessionMinutes(draft.ex, state.restSec)} min
         </Info>
@@ -241,6 +330,26 @@ export function Editor(props: EditorProps) {
           <Title>
             {index + 1}. {nameOf(cfg.id)}
           </Title>
+          <Input
+            label="Exercise instructions"
+            value={cfg.cue ?? ""}
+            set={(cue) => change(draft.ex.with(index, { ...cfg, cue }))}
+          />
+          <Row>
+            {cfg.backups?.map((id) => (
+              <Button
+                key={id}
+                onPress={() =>
+                  change(
+                    draft.ex.with(index, { ...cfg, backups: cfg.backups?.filter((b) => b !== id) }),
+                  )
+                }
+              >
+                {nameOf(id)} ×
+              </Button>
+            ))}
+            <Button onPress={() => selectBackup(index)}>Add backup exercise</Button>
+          </Row>
           <Target
             cfg={cfg}
             unit={state.unit}
@@ -404,7 +513,7 @@ export function Templates({ save, state }: ScreenProps) {
 }
 
 export function Adapt({ state, save, routine }: EditorProps) {
-  const [equipment, set] = useState<string[]>([]);
+  const [equipment, set] = useState<string[]>(currentGym(state)?.equipment ?? []);
   const [minutes, budget] = useState("45");
   const [rest, pause] = useState(String(state.restSec));
   const [choices, select] = useState<SessionChoice[]>([]);

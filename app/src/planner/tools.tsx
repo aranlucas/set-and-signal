@@ -1,5 +1,8 @@
 import { appState, aiPlanResponse, parsePayload, type AiPlanResult } from "@/shared/lib/schemas";
+import { RemoteBackup } from "./remote-backup";
 import { useState } from "react";
+import { currentGym } from "@/domain/training/programs";
+import { range } from "./preferences";
 import { estimate1RM } from "@/domain/training/onerm";
 import {
   effectivePlateSetup,
@@ -20,7 +23,7 @@ import { Card, Title, Info, Button, Input, Row, fmt, type ScreenProps } from "./
 export function Tools({ state, save }: ScreenProps) {
   const [load, set] = useState(state.unit === "kg" ? "100" : "225");
   const [reps, count] = useState("5");
-  const setup = effectivePlateSetup(state.unit, state.plates);
+  const setup = effectivePlateSetup(state.unit, currentGym(state)?.plates ?? state.plates);
   const plates = platesFor(Number(load), setup);
   const estimate = estimate1RM(load, reps);
 
@@ -31,7 +34,10 @@ export function Tools({ state, save }: ScreenProps) {
         <Input label={"Total " + state.unit} value={load} set={set} number />
         <Input label="Reps" value={reps} set={count} number />
       </Row>
-      <Info>Estimated one-rep max · {estimate ? fmt(estimate) + " " + state.unit : "—"}</Info>
+      <Info>
+        Estimated one-rep max ·{" "}
+        {estimate ? fmt(estimate) + " " + state.unit + range(Number(load), Number(reps)) : "—"}
+      </Info>
       <Title>Plates per side</Title>
       <Info>
         {plates
@@ -48,7 +54,7 @@ export function Tools({ state, save }: ScreenProps) {
         value={String(setup.bar)}
         set={(text) =>
           save((d) => {
-            d.plates = { ...setup, on: true, bar: Number(text) };
+            (currentGym(d) ?? d).plates = { ...setup, on: true, bar: Number(text) };
           })
         }
       />
@@ -57,7 +63,12 @@ export function Tools({ state, save }: ScreenProps) {
           <Button
             key={p}
             active={setup.avail.includes(p)}
-            onPress={() => save((d) => togglePlate(d, p))}
+            onPress={() =>
+              save((d) => {
+                const gym = currentGym(d);
+                togglePlate(gym ? { unit: d.unit, plates: gym.plates } : d, p);
+              })
+            }
           >
             {p}
           </Button>
@@ -93,6 +104,7 @@ export function Transfer({ state, save, fail }: ScreenProps) {
       >
         Back up planner
       </Button>
+      <RemoteBackup state={state} fail={fail} />
       <Input
         multi
         label="Paste plan JSON or training CSV"

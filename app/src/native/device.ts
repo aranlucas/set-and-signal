@@ -69,3 +69,7 @@ export async function deactivateKeepAwake() {
 export function syncWidget() {}
 
 export function syncWorkoutNotification() {}
+
+export function listenRestControls() {
+  return () => {};
+}

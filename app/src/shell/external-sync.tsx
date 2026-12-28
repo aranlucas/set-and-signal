@@ -4,7 +4,8 @@ import { subscribe, getSnapshot, useAppState } from "../data/store";
 import { useEffect } from "react";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { notify } from "../data/notices";
-import { syncRestAlert } from "../data/notifications";
+import { extendRest, skipRest } from "../data/actions";
+import { listenRestControls, syncRestAlert } from "../data/notifications";
 import { syncWidget, syncWorkoutNotification } from "../data/surfaces";
 import { loggedSets } from "../domain/workout";
 import { nextSetLabel } from "../domain/surfaces";
@@ -12,6 +13,16 @@ import { nextSetLabel } from "../domain/surfaces";
 export function ExternalSync() {
   useEffect(() => {
     void restoreCloudSession().catch(() => {});
+
+    const unbind = listenRestControls((deadline, extend) => {
+      if (getSnapshot().state.rest?.endsAt === deadline) {
+        if (extend) {
+          extendRest();
+        } else {
+          skipRest();
+        }
+      }
+    });
 
     const stop = subscribe(() => {
       void synchronize().catch(() => {});
@@ -24,6 +35,7 @@ export function ExternalSync() {
     });
 
     return () => {
+      unbind();
       stop();
       foreground.remove();
     };

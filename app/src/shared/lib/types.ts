@@ -82,7 +82,21 @@ export interface MeasuresEntry {
   thigh?: number;
 }
 
+export interface Gym {
+  id: string;
+  name: string;
+  equipment: string[];
+  plates: PlateSetup;
+  dumbbells: number[];
+  stacks: Record<string, number[]>;
+}
+
 export interface AppState {
+  gyms?: Gym[];
+  gymId?: string;
+  pins?: string[];
+  chart?: { id: string; metric: "load" | "max"; count: number };
+  hidden?: string[];
   fivefoldNext?: "A" | "B";
   // settings
   unit: Unit;
@@ -116,6 +130,7 @@ export interface AppState {
 /* ============================ routines & config ============================ */
 
 export interface Routine {
+  note?: string;
   id: Id;
   name: string;
   emoji: string; // icon glyph name, not a unicode emoji
@@ -136,6 +151,14 @@ export interface SessionPlan {
 
 // One planned exercise. Fields beyond id/sets depend on mode; absent fields are absent.
 export interface ExConfig {
+  cue?: string;
+  backups?: string[];
+  program?: "531" | "block" | "triple";
+  trainingMax?: number;
+  maxSets?: number;
+  backoff?: number;
+  backoffReps?: number;
+  failure?: "last" | "all";
   fivefold?: FivefoldPolicyState;
   id: Id; // EXDB id or customEx id
   sets: number;
@@ -170,6 +193,8 @@ interface SetBase {
 // time-mode set:   { sec, w }        (w = added weight, 0 for plain holds)
 // cardio-mode set: { min, speed }
 export interface RepsSet extends SetBase {
+  left?: number;
+  amrap?: boolean;
   w: number;
   r: number;
   rir?: number;
@@ -234,6 +259,10 @@ export interface Workout {
 /* ============================ active workout ============================ */
 
 export interface ActiveEntry {
+  slot?: number;
+  edited?: boolean;
+  initialSets?: number;
+  explanation?: string;
   id: Id;
   sg?: string; // copied from config so supersets survive into the session
   target: ExConfig; // snapshot of the routine config
@@ -244,6 +273,8 @@ export interface ActiveEntry {
 }
 
 export interface ActiveWorkout {
+  original?: Routine;
+  restUntil?: number;
   id: Id;
   d: IsoDate;
   start: number;
@@ -319,6 +350,7 @@ export interface CustomEx {
 /* ============================ plan share bundle ============================ */
 
 export interface PlanBundleRoutine {
+  note?: string;
   id: Id;
   name: string;
   emoji?: string;

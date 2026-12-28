@@ -3,13 +3,11 @@ import { DEFAULT_APP_STATE } from "@/domain/training/default-state";
 import { registerCustom, exOr } from "@/domain/exercises/exercises";
 import { parseStoredState } from "@/shared/lib/schemas";
 import { todayISO, uid } from "@/shared/lib/format";
-import {
-  applyPrescription,
-  applyWorkoutProgression,
-  nextPrescription,
-} from "@/domain/training/progression";
-import { buildSets, workoutVolume, bestWeightFor, isWarmup } from "@/domain/training/history";
-import type { AppState, Routine, Workout, ExConfig } from "@/shared/lib/types";
+import { applyWorkoutProgression } from "@/domain/training/progression";
+import { prescribe, gymExercise } from "@/domain/training/programs";
+import { keepChanges } from "@/domain/training/review";
+import { workoutVolume, bestWeightFor, isWarmup } from "@/domain/training/history";
+import type { AppState, Routine, Workout } from "@/shared/lib/types";
 import { hostedDocumentSchema } from "../domain/hosted";
 import { cloudDatabase } from "../data/storage";
 import { savePlannerEdit, readHostedDraft } from "../data/cloud";
@@ -75,18 +73,7 @@ export function nameOf(id: string) {
   return exOr(id).n;
 }
 
-export function startEntry(state: AppState, config: ExConfig, routine: Routine | null) {
-  const fixed = !!routine?.sessionPlan && (config.prog ?? routine.prog ?? "off") === "off";
-  const plan = fixed ? null : nextPrescription(state, config, routine);
-
-  return {
-    id: config.id,
-    sg: config.sg,
-    target: { ...config },
-    plan,
-    sets: applyPrescription(buildSets(fixed ? { ...state, workouts: [] } : state, config), plan),
-  };
-}
+export const startEntry = prescribe;
 
 export function startRoutine(state: AppState, routine: Routine | null) {
   if (state.active || getSnapshot().state.active || readHostedDraft()) {
@@ -102,11 +89,16 @@ export function startRoutine(state: AppState, routine: Routine | null) {
     cur: 0,
     bw: state.bodyweight.at(-1)?.w ?? null,
     sessionPlan: routine?.sessionPlan,
-    entries: routine?.ex.map((cfg) => startEntry(state, cfg, routine)) ?? [],
+    original: routine ? { ...routine, ex: routine.ex.map((e) => ({ ...e })) } : undefined,
+    entries:
+      routine?.ex.map((cfg, slot) => ({
+        ...startEntry(state, gymExercise(state, cfg), routine),
+        slot,
+      })) ?? [],
   };
 }
 
-export function finishRoutine(state: AppState, note: string) {
+export function finishRoutine(state: AppState, note: string, keep: string[] = []) {
   const active = state.active;
 
   if (!active) {
@@ -159,6 +151,7 @@ export function finishRoutine(state: AppState, note: string) {
     throw new Error("Log at least one set first.");
   }
 
+  keepChanges(state, keep);
   workout.vol = workoutVolume(workout);
   state.workouts.push(workout);
   applyWorkoutProgression(state, workout);
