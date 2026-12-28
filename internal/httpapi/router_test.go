@@ -758,15 +758,14 @@ func TestNativeBearerIdentity(t *testing.T) {
 			t.Errorf("%s: status %d user %q, want %q", tc.path, w.Code, body.User.ID, tc.want)
 		}
 	}
-	for _, tc := range []struct{ method, path string }{
-		{"GET", "/api/native/me"}, {"POST", "/api/workout/finalize"},
-	} {
-		for _, token := range []string{"", "invalid"} {
-			w := request(tc.method, tc.path, token)
-			if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Bearer") {
-				t.Errorf("%s with token present=%t: expected bearer challenge, got %d", tc.path, token != "", w.Code)
-			}
+	for _, token := range []string{"", "invalid"} {
+		w := request("GET", "/api/native/me", token)
+		if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Bearer") {
+			t.Errorf("native identity with token present=%t: expected bearer challenge, got %d", token != "", w.Code)
 		}
+	}
+	if w := request("POST", "/api/workout/finalize", "invalid"); w.Code != 401 {
+		t.Errorf("workout finalization fell back to cookie: %d", w.Code)
 	}
 	// A valid bearer reaches body validation without writing a workout.
 	if w := request("POST", "/api/workout/finalize", e.bearer); w.Code != 400 {
@@ -783,20 +782,29 @@ func TestNativeBearerIdentity(t *testing.T) {
 // touching the cookie session or the database.
 func TestNativeBearerChallenge(t *testing.T) {
 	router := Router(&Server{})
-	for _, tc := range []struct{ method, path string }{
-		{"GET", "/api/native/me"}, {"POST", "/api/workout/finalize"},
-	} {
-		for _, header := range []string{"", "Bearer invalid"} {
-			req := httptest.NewRequest(tc.method, tc.path, nil)
-			req.AddCookie(&http.Cookie{Name: "gymsid", Value: "ignored"})
-			if header != "" {
-				req.Header.Set("Authorization", header)
-			}
-			w := httptest.NewRecorder()
-			router.ServeHTTP(w, req)
-			if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Bearer") {
-				t.Errorf("%s: expected bearer challenge, got %d %v", tc.path, w.Code, w.Header())
-			}
+	for _, header := range []string{"", "Bearer invalid"} {
+		req := httptest.NewRequest("GET", "/api/native/me", nil)
+		req.AddCookie(&http.Cookie{Name: "gymsid", Value: "ignored"})
+		if header != "" {
+			req.Header.Set("Authorization", header)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Bearer") {
+			t.Errorf("expected bearer challenge, got %d %v", w.Code, w.Header())
+		}
+	}
+}
+
+func TestFinalizeWorkoutAuth(t *testing.T) {
+	e := newTestEnv(t)
+	for _, tc := range []struct {
+		auth string
+		want int
+	}{{"", 401}, {"cookie", 200}, {"bearer", 200}} {
+		resp, _ := e.do("POST", "/api/workout/finalize", `{"id":"already-deleted"}`, tc.auth)
+		if resp.StatusCode != tc.want {
+			t.Errorf("finalize with %q: got %d, want %d", tc.auth, resp.StatusCode, tc.want)
 		}
 	}
 }

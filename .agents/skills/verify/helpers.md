@@ -77,6 +77,7 @@ read_page() { checked && raw_browser --raw eval "$1" | jq -r .; }
 visit() { act goto "$URL/#/$1"; }
 open_app() { act goto "$URL/api/health" && act localstorage-clear && act cookie-set gymsid "$(awk '/gymsid/{print $7}' "$RUN/$WHO.jar")" --domain="$NAME.localhost" --httpOnly && visit "$1"; }
 press_button() { act click "getByRole('button', { name: '$1', exact: true })"; }
+account_panel() { press_button Settings && act click "getByText('Account & Garmin', { exact: true })"; }
 shows() { act run-code "async page => { await page.getByText('$1', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 15000 }); }" && echo "ok page shows: $1"; }
 capture() { checked && act screenshot --filename="$1.png" && cp "${RUN:?}/$1.png" "${EVIDENCE:?}/$1.png"; }
 SIDEWAYS='() => { const w = document.documentElement.clientWidth; scrollTo(10000, 0); const moved = Math.max(scrollX, document.scrollingElement.scrollLeft); scrollTo(0, 0); const clipped = [...document.body.querySelectorAll("*")].filter(e => { const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === "hidden" || (r.left >= -1 && r.right <= w + 1)) return false; for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return false; return true; }).length; return `scrolled ${moved}px, ${clipped} clipped`; }'

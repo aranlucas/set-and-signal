@@ -12,7 +12,7 @@ People sign in through a shared sign-in service, which this run fakes. The first
 
 ## How to get to it (user POV)
 
-Open the app and press the sign-in button. **Settings** has **Sign out** and **Sign out everywhere**.
+Open the app and press the sign-in button. Open **Settings → Account & Garmin** to sign out. The API also supports signing out everywhere.
 
 ## Driving it with curl, mcp-inspector and playwright-cli
 
@@ -39,18 +39,18 @@ Preconditions: Helpers, Launch and Doctor have passed in this shell.
 3. Open the app as this person and sign out in this browser.
 
    ```sh
-   open_app home; shows 'Vera Example'; equal "greeting" "$(read_page '() => document.querySelector(".dashboard-heading p").textContent.split(".")[0]')" "Welcome back, Vera"
+   open_app ''; shows 'Start workout A'; account_panel; shows 'Vera Example'; shows 'Training synchronized'; press_button Done; press_button Train
    picture home 1440 900; picture home 390 844; stayed_quiet
    browser_session() { read_page 'async () => (await fetch("/api/me")).status'; }
-   visit settings; equal "session before" "$(browser_session)" 200; press_button 'Sign out'; shows 'Sign out?'; press_button 'Sign out'; shows 'Sign in with Shared Auth'
+   account_panel; equal "session before" "$(browser_session)" 200; press_button 'Sign out'; shows 'Sign in with your browser'
    equal "session after" "$(browser_session)" 401; capture sign-out
    ```
 
 4. Sign out everywhere. That also ends the session that curl holds for the same person.
 
    ```sh
-   open_app settings; equal "other session before" "$(api_status /api/me)" 200
-   act click "getByRole('button', { name: /^Sign out everywhere/ })"; shows 'Sign out everywhere?'; press_button 'Sign out everywhere'; shows 'Sign in with Shared Auth'
+   open_app ''; account_panel; shows 'Vera Example'; equal "other session before" "$(api_status /api/me)" 200
+   equal "sign out everywhere" "$(read_page 'async () => (await fetch("/api/logout/all", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})).status')" 200
    equal "other session after" "$(api_status /api/me)" 401
    ```
 

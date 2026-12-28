@@ -58,7 +58,7 @@ func Router(s *Server) http.Handler {
 	r.Get("/api/data", s.getData)
 	native.Get("/api/native/me", s.nativeIdentity)
 	r.Post("/api/workout/import", s.importWorkout)
-	native.Post("/api/workout/finalize", s.finalizeWorkout)
+	shared.Post("/api/workout/finalize", s.finalizeWorkout)
 	shared.Get("/api/garmin/status", s.garminStatus)
 	shared.Post("/api/garmin/connect", s.garminConnect)
 	r.Get("/api/garmin/callback", s.garminCallback)
@@ -139,7 +139,7 @@ func (s *Server) resolveCaller(next http.Handler) http.Handler {
 	})
 }
 
-// Android and web share Convex and Garmin routes. A supplied Authorization
+// Native and web clients share Convex, workout finalization and Garmin routes. A supplied Authorization
 // header is authoritative even when a browser session cookie is also present.
 func (s *Server) resolveAppCaller(next http.Handler) http.Handler {
 	bearer := s.requireBearer(next)

@@ -23,23 +23,23 @@ Preconditions: Helpers, Launch and Doctor have passed in this shell.
    ```sh
    new_person workout
    mcp_call set_program '{"expectedRevision":0,"routines":[{"id":"push","name":"Push Day","ex":[{"id":"0025","sets":2,"reps":8,"weight":50}]}],"week":{}}'
-   open_app workout; act click "getByRole('button', { name: /Push Day/ })"; press_button 'Save & start workout'; shows 'Saved here · syncs when you finish'
+   open_app workout; act click "getByRole('button', { name: /Push Day/ })"; press_button 'Save & start workout'; shows '0 sets logged'
    ```
 
-2. Do the first set and reload. Both numbers and the tick are still there. Then do the second set. The app asks for the next weight after the last set.
+2. Do the first set and reload. Both numbers and the tick are still there. Then do the second set. Check the logged set count.
 
    ```sh
    log_set() { act fill "getByRole('textbox', { name: 'barbell bench press, Sets $1, Total weight (lb)' })" "$2" && act fill "getByRole('textbox', { name: 'barbell bench press, Sets $1, Reps' })" "$3" && act click "getByRole('checkbox', { name: 'barbell bench press, Sets $1, Done' })"; }
-   sets_shown() { read_page '() => [...document.querySelectorAll("main input[aria-label*=\" Sets \"], main [role=checkbox][aria-label*=\" Sets \"]")].map((e) => e.ariaChecked ?? e.value).join(" ")'; }
+   sets_shown() { read_page '() => [...document.querySelectorAll("input[aria-label*=\" Sets \"], [role=checkbox][aria-label*=\" Sets \"]")].map((e) => e.ariaChecked ?? e.value).join(" ")'; }
    log_set 1 55 7; act reload; shows 'Push Day'; equal "sets after reload" "$(sets_shown)" "55 7 true 50 8 false"
-   log_set 2 50 9; press_button 'Just close'; picture workout 1440 900; picture workout 390 844
+   log_set 2 50 9; shows '2 sets logged'; picture workout 1440 900; picture workout 390 844
    ```
 
 3. Finish. The same sets show up in the history and over MCP.
 
    ```sh
-   press_button Finish; shows 'Workout complete!'; capture complete
-   visit history; act click "getByRole('button', { name: /Push Day.*2 sets/ })"; shows '55×7 · 50×9'; stayed_quiet
+   press_button Finish; press_button 'Finish workout'; shows 'Workout complete!'; capture complete
+   visit history; act click "getByRole('button', { name: /Push Day.*2 sets/ })"; shows '55×7 · 50×9'; account_panel; shows 'Training synchronized'; stayed_quiet
    mcp_call get_history '{}'; answer_is "history" '[.history[] | [.name, .vol, .entries[0].sets]]' '[["Push Day",835,["55×7","50×9"]]]'
    ```
 
@@ -65,5 +65,5 @@ Preconditions: Helpers, Launch and Doctor have passed in this shell.
 ## Gotchas
 
 - An unfinished workout stays in the browser. Only **Finish** sends it to the server.
-- With sets left to do, **Finish** asks first.
+- Confirm **Finish** with **Finish workout**.
 - `×` in the set texts is the multiplication sign, not the letter x.
