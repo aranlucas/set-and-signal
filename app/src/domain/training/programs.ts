@@ -111,11 +111,19 @@ export function prescribe(
 ): ActiveEntry {
   const gym = currentGym(state);
   const view = gym ? { ...state, plates: gym.plates } : state;
-  const fixed = !!routine?.sessionPlan && (config.prog ?? routine.prog ?? "off") === "off";
+
+  const fixed =
+    !!routine &&
+    (config.weight !== undefined ||
+      modeOf(config) !== "reps" ||
+      !!config.bodyweight ||
+      !!routine.sessionPlan ||
+      (config.prog ?? routine.prog) === "off");
+
   const plan = fixed || config.program ? null : nextPrescription(view, config, routine);
 
   let sets: LoggedSet[] = applyPrescription(
-    buildSets(fixed ? { ...view, workouts: [] } : view, config),
+    buildSets(fixed ? { workouts: [] } : view, config),
     plan,
   );
 
@@ -138,7 +146,11 @@ export function prescribe(
     .map((e) => e.sets.filter((s): s is RepsSet => "r" in s && !s.wu));
 
   const last = history.at(-1);
-  let advanceFrom = plan?.kind === "up" ? last?.[0]?.w : undefined;
+
+  let advanceFrom =
+    plan?.kind === "up" || (fixed && !config.program && (config.prog ?? routine?.prog) !== "off")
+      ? last?.[0]?.w
+      : undefined;
 
   if (config.program === "531" || config.program === "block") {
     const base =

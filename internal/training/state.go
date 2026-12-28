@@ -37,6 +37,7 @@ type MCPExWeightHint struct {
 // through typed MCP producers and to use as the source for output DTOs.
 type TrainingData struct {
 	FivefoldNext string                     `json:"fivefoldNext,omitempty"`
+	FivefoldDays []int                      `json:"fivefoldDays,omitzero"`
 	Unit         string                     `json:"unit"`
 	TargetW      *float64                   `json:"targetW,omitzero"`
 	Bodyweight   []MCPBodyweightEntry       `json:"bodyweight"`

@@ -90,7 +90,11 @@ var workoutPlanSchema = sync.OnceValues(generateSchema[workoutPlan])
 // message when available ("ZeroRouter HTTP <status>" otherwise); an empty
 // reply is an error too, like upstream.
 func (c *Client) Chat(ctx context.Context, messages []Message) (string, error) {
-	schema, err := workoutPlanSchema()
+	return c.respond(ctx, messages, workoutPlanSchema, "next_workout", "A conservative adjustment plan for the athlete's next workout", 1500)
+}
+
+func (c *Client) respond(ctx context.Context, messages []Message, format func() (map[string]any, error), name, description string, tokens int64) (string, error) {
+	schema, err := format()
 	if err != nil {
 		return "", err
 	}
@@ -127,13 +131,13 @@ func (c *Client) Chat(ctx context.Context, messages []Message) (string, error) {
 	params := responses.ResponseNewParams{
 		Model:           openai.ResponsesModel(c.Model),
 		Input:           responses.ResponseNewParamsInputUnion{OfInputItemList: input},
-		MaxOutputTokens: openai.Int(1500),
+		MaxOutputTokens: openai.Int(tokens),
 		Temperature:     openai.Float(0.4),
 		Text: responses.ResponseTextConfigParam{
 			Format: responses.ResponseFormatTextConfigUnionParam{
 				OfJSONSchema: &responses.ResponseFormatTextJSONSchemaConfigParam{
-					Name:        "next_workout",
-					Description: openai.String("A conservative adjustment plan for the athlete's next workout"),
+					Name:        name,
+					Description: openai.String(description),
 					Schema:      schema,
 					Strict:      openai.Bool(true),
 				},

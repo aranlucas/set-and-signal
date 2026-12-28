@@ -45,6 +45,8 @@ describe("widget and notification surfaces", () => {
     }
 
     expect(nextSetLabel(s.active)).toBe("All sets logged");
+    expect(s.rest).toBeNull();
+    expect(requireValue(notificationProps(s, NOW)).status).toBe("All sets logged · Tap to finish");
     expect(requireValue(notificationProps(s, NOW + 999_999)).status).toBe(
       "All sets logged · Tap to finish",
     );

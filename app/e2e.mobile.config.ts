@@ -1,3 +1,4 @@
+import { androidPackage } from "./tests/support/android-package";
 import type { E2EConfig } from "e2e";
 import { mobile, type MobileOptions } from "@e2e-dev/mobile";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -42,7 +43,7 @@ export default {
       name: "android",
       // Separate pinned devices must not share agent-device's default session.
       engine: mobile(mobileOptions),
-      app: { bundleId: "app.fivefold.lifts" },
+      app: { bundleId: androidPackage },
     },
   ],
   workers: 1,

@@ -37,9 +37,16 @@ func Day(view TrainingData, iso string) MCPTodayResult {
 		out.Rest = true
 		return out
 	}
-	if len(sessions) == 0 {
-		out.Rest = true
-		return out
+	day, _ := strconv.Atoi(weekday)
+	if slices.Contains(view.FivefoldDays, day) {
+		// A reminder follows the current rotation. Leave custom slots and
+		// date overrides alone, including when a workout was missed.
+		out.Fivefold = fivefoldDay(view, iso)
+		id := "fivefold-" + out.Fivefold.Kind
+		if routine, found := findRoutineByID(view.Routines, id); found && Deref(routine.Prog) == "fivefold" &&
+			!slices.ContainsFunc(sessions, func(s MCPDaySession) bool { return s.RoutineID == id }) {
+			sessions = append([]MCPDaySession{{RoutineID: id}}, sessions...)
+		}
 	}
 
 	out.Sessions = make([]MCPTodaySession, 0, len(sessions))
@@ -57,10 +64,23 @@ func Day(view TrainingData, iso string) MCPTodayResult {
 		}
 		out.Sessions = append(out.Sessions, row)
 	}
-	if len(out.Sessions) == 0 {
-		out.Rest = true
-	}
+	out.Rest = len(out.Sessions) == 0 && out.Fivefold == nil
 	return out
+}
+
+func fivefoldDay(view TrainingData, iso string) *MCPFivefoldDay {
+	for _, w := range slices.Backward(view.Workouts) {
+		if w.D != iso {
+			continue
+		}
+		if id := Deref(w.RoutineID); id == "fivefold-A" || id == "fivefold-B" {
+			return &MCPFivefoldDay{Kind: id[len("fivefold-"):], Completed: true}
+		}
+	}
+	if view.FivefoldNext == "B" {
+		return &MCPFivefoldDay{Kind: "B"}
+	}
+	return &MCPFivefoldDay{Kind: "A"}
 }
 
 func findRoutineByID(routines []MCPRoutine, id string) (MCPRoutine, bool) {

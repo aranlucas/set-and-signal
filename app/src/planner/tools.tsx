@@ -1,5 +1,5 @@
-import { appState, aiPlanResponse, parsePayload, type AiPlanResult } from "@/shared/lib/schemas";
 import { RemoteBackup } from "./remote-backup";
+import { appState, parsePayload } from "@/shared/lib/schemas";
 import { useState } from "react";
 import { currentGym } from "@/domain/training/programs";
 import { range } from "./preferences";
@@ -13,9 +13,6 @@ import {
 import { buildPlanBundle, parsePlan, mergePlan } from "@/features/plan/plan-share";
 import { parseImport, mergeImport } from "@/features/settings/import-csv";
 import { workoutsToCsv } from "@/features/settings/export-csv";
-import { buildDigest } from "@/features/assistant/ai";
-import type { Routine } from "@/shared/lib/types";
-import { cloudApi } from "../data/cloud";
 import { shareTrainingFile } from "../data/exports";
 import { nameOf } from "./model";
 import { Card, Title, Info, Button, Input, Row, fmt, type ScreenProps } from "./ui";
@@ -62,7 +59,7 @@ export function Tools({ state, save }: ScreenProps) {
         {COMMON_PLATES[state.unit].map((p) => (
           <Button
             key={p}
-            active={setup.avail.includes(p)}
+            selected={setup.avail.includes(p)}
             onPress={() =>
               save((d) => {
                 const gym = currentGym(d);
@@ -150,46 +147,4 @@ export function Transfer({ state, save, fail }: ScreenProps) {
       </Row>
     </Card>
   );
-}
-
-export function Coach({ state, fail, routine }: ScreenProps & CoachProps) {
-  const [response, set] = useState<AiPlanResult>();
-
-  if (!routine) {
-    return <Info>Create a routine first.</Info>;
-  }
-
-  return (
-    <Card>
-      <Title>Coach · {routine.name}</Title>
-      <Info>Share your training summary with the configured AI coach for a suggested workout.</Info>
-      <Button
-        onPress={() =>
-          void cloudApi("/api/ai/next-workout", {
-            method: "POST",
-            body: JSON.stringify({ digest: buildDigest(state, routine) }),
-          })
-            .then((data) => set(parsePayload(aiPlanResponse, data)))
-            .catch(fail)
-        }
-      >
-        Request suggestions
-      </Button>
-      {response ? (
-        <>
-          <Info>{response.suggestion.summary}</Info>
-          {response.suggestion.entries.map((e, i) => (
-            <Info key={i}>
-              {nameOf(e.swapTo ?? e.id)} · {e.sets} × {e.reps ?? e.sec ?? e.min} ·{" "}
-              {e.weight ?? e.speed} {e.note}
-            </Info>
-          ))}
-        </>
-      ) : null}
-    </Card>
-  );
-}
-
-interface CoachProps {
-  routine?: Routine;
 }

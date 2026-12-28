@@ -1,3 +1,4 @@
+import { RNHostView } from "@expo/ui";
 import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { convertLoad } from "@set-and-signal/training/records";
@@ -80,70 +81,79 @@ export function PhotoLog({ fail }: Pick<ScreenProps, "fail">) {
           <Info>
             {date(a.id)} · {date(b.id)}
           </Info>
-          <View
-            style={{ height: 340, overflow: "hidden" }}
-            onLayout={(e) => measure(e.nativeEvent.layout.width)}
-          >
-            <Image source={{ uri: b.uri }} style={{ width, height: 340 }} resizeMode="cover" />
-            <View
-              style={{
-                position: "absolute",
-                width: (width * split) / 100,
-                height: 340,
-                overflow: "hidden",
-                borderRightWidth: 2,
-                borderColor: "white",
-              }}
-            >
-              <Image source={{ uri: a.uri }} style={{ width, height: 340 }} resizeMode="cover" />
+          <RNHostView matchContents={{ vertical: true }}>
+            <View>
+              {" "}
+              <View
+                style={{ height: 340, overflow: "hidden" }}
+                onLayout={(e) => measure(e.nativeEvent.layout.width)}
+              >
+                <Image source={{ uri: b.uri }} style={{ width, height: 340 }} resizeMode="cover" />
+                <View
+                  style={{
+                    position: "absolute",
+                    width: (width * split) / 100,
+                    height: 340,
+                    overflow: "hidden",
+                    borderRightWidth: 2,
+                    borderColor: "white",
+                  }}
+                >
+                  <Image
+                    source={{ uri: a.uri }}
+                    style={{ width, height: 340 }}
+                    resizeMode="cover"
+                  />
+                </View>
+              </View>
+              <View
+                accessible
+                accessibilityRole="adjustable"
+                accessibilityLabel="Photo comparison"
+                accessibilityValue={{ min: 0, max: 100, now: split }}
+                accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+                onAccessibilityAction={(e) =>
+                  slide(
+                    Math.min(
+                      100,
+                      Math.max(0, split + (e.nativeEvent.actionName === "increment" ? 5 : -5)),
+                    ),
+                  )
+                }
+                onStartShouldSetResponder={() => true}
+                onResponderGrant={(e) =>
+                  slide(Math.min(100, Math.max(0, (e.nativeEvent.locationX / width) * 100)))
+                }
+                onResponderMove={(e) =>
+                  slide(Math.min(100, Math.max(0, (e.nativeEvent.locationX / width) * 100)))
+                }
+                style={{ height: 40, justifyContent: "center" }}
+              >
+                <View pointerEvents="none" style={{ height: 6, backgroundColor: "#93afa3" }} />
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    left: ((width - 24) * split) / 100,
+                    width: 24,
+                    height: 24,
+                    borderRadius: 12,
+                    backgroundColor: "#208362",
+                  }}
+                />
+              </View>
             </View>
-          </View>
-          <View
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityLabel="Photo comparison"
-            accessibilityValue={{ min: 0, max: 100, now: split }}
-            accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-            onAccessibilityAction={(e) =>
-              slide(
-                Math.min(
-                  100,
-                  Math.max(0, split + (e.nativeEvent.actionName === "increment" ? 5 : -5)),
-                ),
-              )
-            }
-            onStartShouldSetResponder={() => true}
-            onResponderGrant={(e) =>
-              slide(Math.min(100, Math.max(0, (e.nativeEvent.locationX / width) * 100)))
-            }
-            onResponderMove={(e) =>
-              slide(Math.min(100, Math.max(0, (e.nativeEvent.locationX / width) * 100)))
-            }
-            style={{ height: 40, justifyContent: "center" }}
-          >
-            <View pointerEvents="none" style={{ height: 6, backgroundColor: "#93afa3" }} />
-            <View
-              pointerEvents="none"
-              style={{
-                position: "absolute",
-                left: ((width - 24) * split) / 100,
-                width: 24,
-                height: 24,
-                borderRadius: 12,
-                backgroundColor: "#208362",
-              }}
-            />
-          </View>
+          </RNHostView>{" "}
           {list.map((row, i) => (
             <Row key={row.id}>
               <Info>
                 {i + 1} · {date(row.id)}
               </Info>
-              <Button active={a === row} onPress={() => choose(row.id)}>
+              <Button selected={a === row} onPress={() => choose(row.id)}>
                 Before
               </Button>
               <Button
-                active={b === row}
+                selected={b === row}
                 onPress={() => {
                   select(row.id);
                   ask(false);

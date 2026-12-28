@@ -1,4 +1,6 @@
 import { useLayoutEffect } from "react";
+import { useColorScheme } from "react-native";
+import { graphite, palette } from "./src/components/palette";
 import { StatusBar } from "expo-status-bar";
 import { Host } from "@expo/ui/jetpack-compose";
 import { Application } from "./src/shell/app-shell";
@@ -7,12 +9,15 @@ import { perfCommitted } from "./src/perf";
 
 export default function App() {
   const theme = useAppState((state) => state.settings.theme);
+  const system = useColorScheme();
+  const mode = theme === "system" ? (system ?? "light") : theme;
 
   return (
     <Host
       style={{ flex: 1 }}
-      seedColor="#216B53"
-      colorScheme={theme === "system" ? undefined : theme}
+      seedColor={graphite.action}
+      colorScheme={mode}
+      colorOverrides={palette(mode)}
     >
       <StatusBar style={theme === "dark" ? "light" : theme === "light" ? "dark" : "auto"} />
       <Application />

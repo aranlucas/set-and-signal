@@ -1,3 +1,4 @@
+import { Share } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import type { Workout } from "@/shared/lib/types";
 import { File, Paths, Directory } from "expo-file-system";
@@ -165,4 +166,16 @@ export function backupConfig(owner: string, config?: string) {
   return config
     ? SecureStore.setItemAsync(davKey(owner), config)
     : SecureStore.deleteItemAsync(davKey(owner));
+}
+
+export function mcpEndpoint(base: string) {
+  return base ? base + "/mcp" : "";
+}
+
+export const shareLabel = "Share";
+
+export async function sharePlannerText(message: string) {
+  await Share.share({ message });
+
+  return "";
 }

@@ -45,7 +45,7 @@ test("records body weight durably and converts it when units change", async ({
   await app.open("/#/settings");
   await browser.reload();
   await expect(screen.getByRole("button", { name: "lb", exact: true })).toHaveAttribute(
-    "aria-selected",
+    "aria-pressed",
     "true",
   );
 

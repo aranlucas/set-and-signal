@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { buildDemoState } from "@/features/home/demoSeed";
+
 import { DEFAULT_APP_STATE } from "@/domain/training/default-state";
 
 export const demo = import.meta.env.VITE_DEMO === "1";
+
+const demoSeed = demo ? (await import("@/features/home/demoSeed")).buildDemoState : null;
 
 export function initialRoute() {
   return (
@@ -20,11 +22,11 @@ export function legacyProfile(owner: string) {
 
   const saved = localStorage.getItem("gym_state_v1");
 
-  if (saved || !demo) {
+  if (saved || !demoSeed) {
     return saved;
   }
 
-  const seed = JSON.stringify({ ...DEFAULT_APP_STATE, ...buildDemoState() });
+  const seed = JSON.stringify({ ...DEFAULT_APP_STATE, ...demoSeed() });
   localStorage.setItem("gym_state_v1", seed);
 
   return seed;
@@ -160,4 +162,16 @@ export function backupConfig(owner: string, config?: string) {
   }
 
   return Promise.resolve(credentials.get(owner));
+}
+
+export function mcpEndpoint(base: string) {
+  return demo ? "" : (base || location.origin) + "/mcp";
+}
+
+export const shareLabel = "Copy";
+
+export async function sharePlannerText(text: string) {
+  await navigator.clipboard.writeText(text);
+
+  return "Copied";
 }

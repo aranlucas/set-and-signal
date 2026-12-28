@@ -1,26 +1,16 @@
 import { browserAccount } from "../data/account-session";
-import { ConnectedTrainingScreen } from "../screens/connected-training-screen";
 import { useCloudUser } from "../data/cloud";
-import { CloudProgressScreen } from "../screens/cloud-progress";
-import { CloudHistory } from "../screens/cloud-history";
 import { AppBar } from "./app-bar";
 import { AppNavigation } from "./app-navigation";
 import { DialogHost } from "./dialog-host";
 import { ExternalSync } from "./external-sync";
 import type { Dialog, Tab } from "./types";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { BackHandler } from "react-native";
-import { Planner } from "../planner/planner";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
+import { BackHandler, useWindowDimensions } from "react-native";
+import { WIDE_SCREEN } from "../components/dimensions";
 import { initialRoute, listenRoute, updateRoute } from "../planner/platform";
-import {
-  TextButton,
-  RNHostView,
-  SnackbarHost,
-  Column,
-  Text,
-  useMaterialColors,
-} from "../components/compose";
-import { weight, background, fillMaxSize, fillMaxWidth, padding } from "../components/layout";
+import { TextButton, SnackbarHost, Column, Text, useMaterialColors } from "../components/compose";
+import { background, fillMaxSize, fillMaxWidth, padding } from "../components/layout";
 import { Action, Caption, Heading, Page, Panel } from "../components/ui";
 import { RestTimer } from "../components/rest-timer";
 import { ToolsSheet, WeightSheet } from "../components/sheets";
@@ -44,6 +34,21 @@ import {
   type Session,
   type WorkoutKind,
 } from "../domain/workout";
+
+// Keep the catalog, planner and Garmin UI off the 5×5 startup path.
+const Planner = lazy(async () => ({ default: (await import("../planner/planner")).Planner }));
+
+const ConnectedTrainingScreen = lazy(async () => ({
+  default: (await import("../screens/connected-training-screen")).ConnectedTrainingScreen,
+}));
+
+const CloudHistory = lazy(async () => ({
+  default: (await import("../screens/cloud-history")).CloudHistory,
+}));
+
+const CloudProgressScreen = lazy(async () => ({
+  default: (await import("../screens/cloud-progress")).CloudProgressScreen,
+}));
 
 export function Application() {
   const c = useMaterialColors();
@@ -78,6 +83,8 @@ interface HistoryContentProps {
 
 function AppShell() {
   const cloudUser = useCloudUser();
+  const { width, fontScale } = useWindowDimensions();
+  const topNavigation = browserAccount && width / fontScale >= WIDE_SCREEN;
   const c = useMaterialColors();
   const [route, setRoute] = useState(initialRoute);
   const [tab, setTab] = useState<Tab>(route ? "Plan" : "Train");
@@ -90,6 +97,15 @@ function AppShell() {
   const navigate = (next: Tab) => {
     go(next === "Plan" ? "plan" : "");
     setTab(next);
+  };
+
+  const openPlan = (path: string) => {
+    if (path === "train") {
+      navigate("Train");
+    } else {
+      setTab("Plan");
+      go(path);
+    }
   };
 
   useEffect(
@@ -235,10 +251,14 @@ function AppShell() {
       />
     ) : null;
 
+  const navigation = <AppNavigation tab={tab} setTab={navigate} setSelectedId={setSelectedId} />;
+
   return (
     <Column modifiers={[fillMaxSize(), background(c.background)]}>
       <ExternalSync />
+      {topNavigation ? navigation : null}
       <AppBar
+        planner={tab === "Plan"}
         tab={tab}
         selectedId={selectedId}
         setSelectedId={setSelectedId}
@@ -246,11 +266,13 @@ function AppShell() {
         undo={undo}
         setUndo={setUndo}
         finish={finish}
+        topNavigation={topNavigation}
       />
       <StorageError />
       {tab === "Train" ? (
         <WorkoutScreen
           onStart={actions.startWorkout}
+          onPlan={openPlan}
           onLog={(lift, index, reps) => {
             const logged = actions.recordSet(lift, index, reps);
 
@@ -274,75 +296,83 @@ function AppShell() {
           onUnit={actions.changeWorkoutUnit}
         />
       ) : null}
-      {tab === "Plan" ? (
-        route === "account" ? (
-          <>
-            <Action onPress={() => go("plan")}>Back to plan</Action>
-            <ConnectedTrainingScreen />
-          </>
-        ) : (
-          <RNHostView modifiers={[weight(1), fillMaxWidth()]}>
-            <Planner route={route} go={go} />
-          </RNHostView>
-        )
-      ) : null}
-      {tab === "History" && !cloudUser && !selectedId ? (
-        <TextButton
-          onClick={() => {
-            setTab("Plan");
-            go("history");
-          }}
-        >
-          <Text>Routine workout history</Text>
-        </TextButton>
-      ) : null}
-      {tab === "Progress" ? (
-        <TextButton
-          onClick={() => {
-            setTab("Plan");
-            go("stats");
-          }}
-        >
-          <Text>Training stats and recovery</Text>
-        </TextButton>
-      ) : null}
-      {tab === "Settings" ? (
-        <TextButton
-          onClick={() => {
-            setTab("Plan");
-            go("settings");
-          }}
-        >
-          <Text>Planner settings</Text>
-        </TextButton>
-      ) : null}
-      {tab === "History" ? (
-        cloudUser ? (
-          <CloudHistory>{historyContent}</CloudHistory>
-        ) : (
-          historyContent
-        )
-      ) : null}
-      {tab === "Progress" ? cloudUser ? <CloudProgressScreen /> : <ProgressScreen /> : null}
-      {tab === "Settings" ? (
-        <SettingsScreen
-          onSettings={actions.updateSettings}
-          onUnit={actions.setUnit}
-          onWeight={setWeightLift}
-          onBar={() => setWeightLift("bar")}
-          onAlerts={(enabled) => scheduleUiAction(() => actions.setAlerts(enabled))}
-          onExport={(format) => scheduleUiAction(() => actions.exportWorkoutData(format))}
-          onImport={() => scheduleUiAction(restore)}
-          onDone={() => {
-            if (actions.completeOnboarding()) {
-              setTab("Train");
-            }
-          }}
-        />
-      ) : null}
+      <Suspense
+        fallback={
+          <Page>
+            <Caption>Loading training data…</Caption>
+          </Page>
+        }
+      >
+        {tab === "Plan" ? (
+          route === "account" ? (
+            <>
+              <Action subtle onPress={() => go("plan")}>
+                Back to plan
+              </Action>
+              <ConnectedTrainingScreen />
+            </>
+          ) : (
+            <Planner route={route} go={openPlan} />
+          )
+        ) : null}
+        {tab === "History" && !cloudUser && !selectedId ? (
+          <TextButton
+            onClick={() => {
+              setTab("Plan");
+              go("history");
+            }}
+          >
+            <Text>Routine workout history</Text>
+          </TextButton>
+        ) : null}
+        {tab === "Progress" ? (
+          <TextButton
+            onClick={() => {
+              setTab("Plan");
+              go("stats");
+            }}
+          >
+            <Text>Training stats and recovery</Text>
+          </TextButton>
+        ) : null}
+        {tab === "Settings" ? (
+          <TextButton
+            onClick={() => {
+              setTab("Plan");
+              go("settings");
+            }}
+          >
+            <Text>Planner settings</Text>
+          </TextButton>
+        ) : null}
+        {tab === "History" ? (
+          cloudUser ? (
+            <CloudHistory>{historyContent}</CloudHistory>
+          ) : (
+            historyContent
+          )
+        ) : null}
+        {tab === "Progress" ? cloudUser ? <CloudProgressScreen /> : <ProgressScreen /> : null}
+        {tab === "Settings" ? (
+          <SettingsScreen
+            onSettings={actions.updateSettings}
+            onUnit={actions.setUnit}
+            onWeight={setWeightLift}
+            onBar={() => setWeightLift("bar")}
+            onAlerts={(enabled) => scheduleUiAction(() => actions.setAlerts(enabled))}
+            onExport={(format) => scheduleUiAction(() => actions.exportWorkoutData(format))}
+            onImport={() => scheduleUiAction(restore)}
+            onDone={() => {
+              if (actions.completeOnboarding()) {
+                setTab("Train");
+              }
+            }}
+          />
+        ) : null}
+      </Suspense>
       <RestDock />
       <SnackbarHost ref={bindSnackbar} />
-      <AppNavigation tab={tab} setTab={navigate} setSelectedId={setSelectedId} />
+      {!topNavigation ? navigation : null}
       {weightLift ? (
         <WeightSheet
           key={weightLift}

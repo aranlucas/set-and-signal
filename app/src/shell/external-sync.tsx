@@ -71,7 +71,7 @@ export function ExternalSync() {
     syncWidget(getSnapshot().state);
   }, [exercises, kind, unit, next, plans, history]);
   useEffect(() => {
-    syncWorkoutNotification(getSnapshot().state, alerts);
+    void Promise.resolve(syncWorkoutNotification(getSnapshot().state, alerts)).catch(() => {});
   }, [notificationKind, notificationLogged, notificationNext, notificationDeadline, alerts]);
   useEffect(() => {
     if (hasActiveWorkout && keepAwake) {

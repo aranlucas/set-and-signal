@@ -1,4 +1,4 @@
-import { modeOf } from "@/domain/training/history";
+import { modeOf, supersetUnits } from "@/domain/training/history";
 import { isBodyweightEq } from "@/domain/exercises/exercise-metadata";
 import type { AppState, ExConfig, Routine, SessionPlan } from "@/shared/lib/types";
 
@@ -288,7 +288,13 @@ export function estimateSessionMinutes(configs: readonly ExConfig[], restSec: nu
           ? (config.sec ?? 45)
           : (config.reps ?? 10) * 3;
 
-    seconds += 60 + config.sets * work + Math.max(0, config.sets - 1) * restSec;
+    seconds += 60 + config.sets * work;
+  }
+
+  // Exercises in a superset share one rest period between rounds.
+  for (const group of supersetUnits(configs)) {
+    const rounds = group.reduce((n, index) => Math.max(n, configs[index].sets), 0);
+    seconds += Math.max(0, rounds - 1) * restSec;
   }
 
   return Math.ceil(seconds / 60);

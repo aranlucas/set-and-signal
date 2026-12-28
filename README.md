@@ -12,16 +12,30 @@ Set & Signal is a self-hostable workout planner and training log. Plan sessions
 on Android, iOS or web, record sets, review history, send
 workouts to a Garmin watch, and ask an AI assistant about your training over MCP.
 
-Android, iOS and web use the same React Native app. Train, Plan,
-History, Progress and Settings share their screens and workout logic in
-`app/src`. Expo supplies Android controls. The browser uses React Native
-Web controls and SQLite through `app/src/native`. On any platform choose
-**Quick log** to record a 5×5 set, tap again to edit reps, or use **Detailed view**
-for weights and tools.
+Train, Plan, History, Progress and Settings share their screens and workout
+logic across Android, iOS and web. [Expo UI](https://docs.expo.dev/versions/latest/sdk/ui/)
+provides the controls, using Jetpack Compose on Android, SwiftUI on iOS and
+the universal components on web. New profiles open in graphite with warm
+orange accents. Change the theme under **Settings → Appearance**.
 
-Open **Plan** to build routines, adapt sessions to available equipment and time,
-schedule workouts, record sets, or track measurements and recovery. All three platforms
-use the React Native screens in `app/src/planner`. Existing browser links
+## Training
+
+- **Train** opens on your next StrongLifts 5×5 workout. Tap a weight to change
+  it, start A or B, then tap a set to log five reps. Tap again to correct the
+  count. **Quick log** keeps all three lifts in view.
+- **Schedule** lets you pick regular 5×5 days. Tap a date under **This week**
+  to adjust just that day. A missed day leaves the same workout up next.
+  Finishing a 5×5 session advances the A/B rotation.
+- **Plan → New routine** supports strength sets, timed work and cardio.
+  Choose repeat days, search the exercise library or add your own exercise.
+  **Options** controls progression and exercise order. Choose **Pair with previous**
+  for a superset. The rest timer starts after the last exercise of each round.
+  You can also customize a copy of A or B without changing the original.
+- Scheduled sessions appear on **Train**. A custom workout keeps logged
+  sets, notes and a running rest timer on this device until you finish it.
+  **Detailed view** lets you adjust individual sets.
+
+The three platforms use the same planner in `app/src/planner`. Existing browser links
 and guest records still work. Guest plans stay on the device. Sign in with the
 same account to sync plans and use Plan → Your training account to import device history.
 Browser storage is subject to the site's quota. Export a JSON backup before
@@ -29,6 +43,44 @@ clearing site data. Keep the tab open for browser rest alerts.
 
 The [Garmin connector](https://github.com/aranlucas/garmin-mcp) deploys independently
 at `https://garmin.lucasarango.space/mcp`. Test calendar writes only with mocks.
+
+## Planning with AI
+
+Open **Plan with AI** from Train or Plan. Choose one workout or a weekly plan,
+pick days and describe your goal, time and equipment. Weekly drafts start with
+your chosen 5×5 days or the repeat days of the routine you’re adapting.
+
+- **In app** requires a signed-in account and `ZEROROUTER_API_KEY` on the server.
+  Generating a draft sends your request, exercise options, unit and any selected
+  reference routine to ZeroRouter. **Use recent sets** also sends the exercises
+  and logged sets from up to eight recent workouts. ZeroRouter retains prompts
+  and replies for about 14 days.
+- **MCP assistant** shows the server's `/mcp` address and a prompt you can
+  copy or share. Connect your assistant to the same account. It can use
+  `search_exercises` and `preview_program` with its own model, even if the
+  server has no AI key. The `get_routines` tool includes units, scheduled sessions
+  and the 5×5 rotation. Use `get_today` for rest days and date overrides.
+  Paste the preview's `sanitized` JSON into the app.
+  The connected assistant has its own data and retention policies.
+
+Review the targets, loads and days before saving. **Save plan** adds new
+routines and scheduled slots, preserving existing sessions and one-off date
+overrides. A single workout also offers **Save & start workout**.
+
+The authenticated `POST /api/ai/program` endpoint and read-only MCP tool
+`draft_program` accept the same request. For example, the following asks for
+Monday and Thursday. Omit `days` for a single workout. Both return a draft
+without writing it. When applying a plan directly through MCP, preview the
+entire desired week first. A `week` supplied to `set_program` replaces the
+weekly schedule. Pass the preview revision as `expectedRevision`.
+
+```json
+{
+  "prompt": "Two full-body sessions with dumbbells, 35 minutes each.",
+  "days": [1, 4],
+  "includeHistory": false
+}
+```
 
 ## Run locally
 

@@ -27,10 +27,36 @@ test("the shared app keeps logged sets across reload and tab changes", async ({
   await tap("Train");
   await expect(screen.getByText("1 / 15 sets", { exact: true })).toBeVisible();
   await tap("Quick log");
-  await expect(screen.getByRole("button", "Squat, 1, 95 lb × 5")).toBeVisible();
+  const firstSet = screen.getByRole("button", "Squat, 1, 95 lb × 5", { exact: true });
+  await expect(firstSet).toBeVisible();
+  await expect(firstSet).toHaveAttribute("aria-pressed", "true");
   await tap("Finish");
   await tap("Save workout");
   await browser.reload();
   await tap("History");
   await expect(screen.getByText("1 saved workout", { exact: true })).toBeVisible();
+});
+
+test("Expo UI keeps appearance and workout preferences after reload", async ({
+  app,
+  screen,
+  browser,
+}) => {
+  const tap = (name: string) => screen.getByRole("button", name, { exact: true }).click();
+  await app.open("/");
+  const host = browser.locator("#root > [data-theme]");
+  await expect(host).toHaveAttribute("data-theme", "dark");
+  await tap("Settings");
+  await screen.getByRole("button", /^Appearance/).click();
+  await tap("Light");
+  await tap("Done");
+  await screen.getByRole("button", /^Rest & focus/).click();
+  const haptics = screen.getByRole("switch", "Haptic feedback");
+  await haptics.click();
+  await tap("Done");
+  await browser.reload();
+  await expect(host).toHaveAttribute("data-theme", "light");
+  await tap("Settings");
+  await screen.getByRole("button", /^Rest & focus/).click();
+  await expect(haptics).not.toBeChecked();
 });

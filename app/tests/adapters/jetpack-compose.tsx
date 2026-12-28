@@ -185,6 +185,7 @@ export const SingleChoiceSegmentedButtonRow = host("SingleChoiceSegmentedButtonR
 export const Spacer = host("Spacer");
 
 export const Switch = host("Switch");
+export const TextInput = host("TextInput");
 
 export const TextButton = host("TextButton");
 

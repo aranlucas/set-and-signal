@@ -1,100 +1,62 @@
 import { useState, useMemo, useCallback } from "react";
-import { ScrollView, View, useColorScheme } from "react-native";
-import { todayISO } from "@/shared/lib/format";
-import { effectiveSessions } from "@/domain/training/schedule";
+import { useWindowDimensions } from "react-native";
+import { Dashboard } from "./dashboard";
+import { WIDE_SCREEN } from "../components/dimensions";
 import { changeProfileUnit } from "@/domain/training/units";
 import { useCloud } from "../data/cloud";
-import { useAppState } from "../data/store";
-import { decode, readProfile, saveProfile } from "./model";
-import { Recorder, Log } from "./workout";
+import { decode, readProfile, saveProfile, saveActiveWorkout } from "./model";
+import { Complete, Recorder, Log } from "./workout";
 import { Calendar, Recovery, Body } from "./progress";
 import { Library, Templates, Editor, Adapt } from "./routines";
-import { Theme, Card, Info, Title, Button, Row, Input, useColors, type ScreenProps } from "./ui";
-import { Modules, Gyms, GymPicker, Lifts } from "./preferences";
+import { PlanPage, Card, Info, Title, Button, Row, Input, type ScreenProps } from "./ui";
+import { Modules, Gyms, Lifts } from "./preferences";
 import { autoBackup } from "./remote-backup";
 import { Admin } from "./admin";
-import { Tools, Transfer, Coach } from "./tools";
+import { Tools, Transfer } from "./tools";
+import { Coach } from "./coach";
 
 interface Navigation {
   route: string;
   go: (route: string) => void;
 }
 
-function Dashboard(props: ScreenProps) {
-  const { state, go } = props;
-  const cloud = useCloud();
-  const today = effectiveSessions(state, todayISO());
+function Route(props: ScreenProps & RouteProps) {
+  const { state, go, route } = props;
+  const { width, fontScale } = useWindowDimensions();
+  const parts = route.split("/");
+  const id = parts.at(-1);
+  const routine = state.routines.find((r) => r.id === id);
+
+  if (parts[0] === "customize" && (id === "A" || id === "B")) {
+    return <Editor {...props} workout={id} />;
+  }
+
+  if (parts[0] === "copy" && routine) {
+    return <Editor {...props} copy={routine} />;
+  }
+
+  if (route.startsWith("plan/r/") || route === "new") {
+    return <Editor {...props} routine={route === "new" ? undefined : routine} />;
+  }
+
+  if (parts.includes("ai")) {
+    return <Coach {...props} routine={parts.length > 1 ? routine : undefined} />;
+  }
+
+  if (parts.includes("pre-workout") || parts[0] === "workout") {
+    return <Recorder {...props} id={id} />;
+  }
+
+  const dashboard = route === "plan";
 
   return (
-    <>
-      <Card>
-        <Title>Training plan</Title>
-        <GymPicker {...props} />
-        {state.active ? (
-          <Button active onPress={() => go("workout")}>
-            Resume {state.active.name}
-          </Button>
-        ) : null}
-        {today.map((s, i) => (
-          <Button key={i} active onPress={() => go("workout/" + s.routineId)}>
-            Today · {s.start} {state.routines.find((r) => r.id === s.routineId)?.name}
-          </Button>
-        ))}
-        <Row>
-          <Button active onPress={() => go("new")}>
-            New routine
-          </Button>
-          <Button onPress={() => go("curated")}>Templates</Button>
-          <Button onPress={() => go("calendar")}>Schedule</Button>
-          <Button onPress={() => go("workout")}>Start workout</Button>
-        </Row>
-      </Card>
-      <Card>
-        <Row>
-          {[
-            ["gyms", "Gyms"],
-            ["library", "Exercise library"],
-            ["history", "Workout history"],
-            ["stats", "Training stats"],
-            ["bodyweight", "Body measurements"],
-            ["stats/recovery", "Recovery timeline"],
-            ["tools", "Tools"],
-            ["settings", "Planner settings"],
-            ["transfer", "Import & export"],
-          ].map(([path, name]) =>
-            state.hidden?.includes(path) ? null : (
-              <Button key={path} onPress={() => go(path)}>
-                {name}
-              </Button>
-            ),
-          )}
-        </Row>
-        <Button onPress={() => go("account")}>Your training account</Button>
-        {cloud.user?.admin ? <Button onPress={() => go("admin")}>Administration</Button> : null}
-      </Card>
-      {state.routines.map((r) => (
-        <Card key={r.id}>
-          <Title>{r.name}</Title>
-          <Info>
-            {r.ex.length} exercises · {r.ex.reduce((n, e) => n + e.sets, 0)} sets
-          </Info>
-          <Row>
-            <Button active onPress={() => go("workout/" + r.id)}>
-              Start
-            </Button>
-            <Button onPress={() => go("plan/r/" + r.id)}>Edit</Button>
-            <Button onPress={() => go("plan/session/" + r.id)}>Adapt</Button>
-            {!state.hidden?.includes("ai") ? (
-              <Button onPress={() => go("ai/" + r.id)}>Coach</Button>
-            ) : null}
-          </Row>
-        </Card>
-      ))}
-    </>
+    <PlanPage go={go} dashboard={dashboard} wide={dashboard && width / fontScale >= WIDE_SCREEN}>
+      <PlanContent {...props} />
+    </PlanPage>
   );
 }
 
-function Route(props: ScreenProps & RouteProps) {
+function PlanContent(props: ScreenProps & RouteProps) {
   const { state, go, save, route } = props;
   const parts = route.split("/");
   const id = parts.at(-1);
@@ -106,10 +68,6 @@ function Route(props: ScreenProps & RouteProps) {
 
   if (route === "admin") {
     return <Admin {...props} />;
-  }
-
-  if (route.startsWith("plan/r/") || route === "new") {
-    return <Editor {...props} routine={routine} />;
   }
 
   if (route.startsWith("plan/session")) {
@@ -124,10 +82,6 @@ function Route(props: ScreenProps & RouteProps) {
     return <Templates {...props} />;
   }
 
-  if (parts.includes("ai")) {
-    return <Coach {...props} routine={routine ?? state.routines[0]} />;
-  }
-
   if (parts.includes("recovery")) {
     return <Recovery {...props} />;
   }
@@ -140,17 +94,8 @@ function Route(props: ScreenProps & RouteProps) {
     return <Log {...props} id={id} />;
   }
 
-  if (parts.includes("pre-workout") || parts[0] === "workout") {
-    return <Recorder {...props} id={id} />;
-  }
-
-  if (route === "complete") {
-    return (
-      <Card>
-        <Title>Workout complete!</Title>
-        <Button onPress={() => go("history")}>View history</Button>
-      </Card>
-    );
+  if (parts[0] === "complete") {
+    return <Complete {...props} id={parts[1]} />;
   }
 
   if (route === "library") {
@@ -175,7 +120,7 @@ function Route(props: ScreenProps & RouteProps) {
           {(["kg", "lb"] as const).map((unit) => (
             <Button
               key={unit}
-              active={unit === state.unit}
+              selected={unit === state.unit}
               onPress={() => save((d) => changeProfileUnit(d, unit))}
             >
               {unit}
@@ -203,7 +148,7 @@ function Route(props: ScreenProps & RouteProps) {
           {(["none", "rir", "rpe"] as const).map((scale) => (
             <Button
               key={scale}
-              active={(state.effort ?? "none") === scale}
+              selected={(state.effort ?? "none") === scale}
               onPress={() =>
                 save((d) => {
                   d.effort = scale;
@@ -236,13 +181,12 @@ function Route(props: ScreenProps & RouteProps) {
     );
   }
 
-  return <Dashboard {...props} />;
+  return <Dashboard state={state} go={go} save={save} />;
 }
 
-function Content({ route, go }: Navigation) {
+export function Planner({ route, go }: Navigation) {
   const cloud = useCloud();
   const owner = cloud.user?.id ?? "";
-  const c = useColors();
   const [local, refresh] = useState<LocalProfile>();
   const [error, report] = useState("");
 
@@ -252,7 +196,7 @@ function Content({ route, go }: Navigation) {
   );
 
   const loaded = useMemo(() => {
-    if (!owner && local?.owner === "") {
+    if (local?.owner === owner && (!owner || local.profile === cloud.profile)) {
       return local.value;
     }
 
@@ -263,19 +207,35 @@ function Content({ route, go }: Navigation) {
     }
   }, [owner, cloud.profile, local]);
 
+  const saveActive: ScreenProps["saveActive"] = (active) => {
+    if (loaded instanceof Error) {
+      return;
+    }
+
+    try {
+      const value = saveActiveWorkout(owner, loaded, active);
+      refresh({ owner, value, profile: cloud.profile });
+      report("");
+    } catch (cause) {
+      fail(cause);
+    }
+  };
+
   const save: ScreenProps["save"] = (mutate, next) => {
     if (loaded instanceof Error) {
       return;
     }
+
+    const completed = next?.startsWith("complete/");
 
     try {
       const draft = decode(JSON.stringify(loaded));
       mutate(draft);
       saveProfile(owner, loaded, draft);
       report("");
-      refresh({ owner, value: draft });
+      refresh({ owner, value: draft, profile: cloud.profile });
 
-      if (next === "complete") {
+      if (completed) {
         void autoBackup(owner, draft).catch(() =>
           report("Workout saved. WebDAV backup failed. Check Import & export."),
         );
@@ -290,46 +250,31 @@ function Content({ route, go }: Navigation) {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.paper }}>
+    <>
       {error ? (
         <Button danger onPress={() => report("")}>
           {error}
         </Button>
       ) : null}
-      <ScrollView
-        key={owner + "/" + route}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          width: "100%",
-          maxWidth: 680,
-          alignSelf: "center",
-          padding: 14,
-          gap: 12,
-          paddingBottom: 48,
-        }}
-      >
-        {route !== "plan" ? <Button onPress={() => go("plan")}>Back to plan</Button> : null}
-        {loaded instanceof Error ? (
+      {loaded instanceof Error ? (
+        <PlanPage go={go}>
           <Card>
             <Info>{loaded.message}</Info>
             <Button onPress={() => go("account")}>Account</Button>
           </Card>
-        ) : (
-          <Route route={route} go={go} state={loaded} save={save} fail={fail} />
-        )}
-      </ScrollView>
-    </View>
-  );
-}
-
-export function Planner(props: Navigation) {
-  const system = useColorScheme();
-  const theme = useAppState((s) => s.settings.theme);
-
-  return (
-    <Theme dark={(theme === "system" ? system : theme) === "dark"}>
-      <Content {...props} />
-    </Theme>
+        </PlanPage>
+      ) : (
+        <Route
+          key={owner + "/" + route}
+          route={route}
+          go={go}
+          state={loaded}
+          save={save}
+          saveActive={saveActive}
+          fail={fail}
+        />
+      )}
+    </>
   );
 }
 
@@ -339,5 +284,6 @@ interface RouteProps {
 
 interface LocalProfile {
   owner: string;
+  profile: ReturnType<typeof useCloud>["profile"];
   value: ReturnType<typeof decode>;
 }

@@ -2,7 +2,10 @@ import { describe, test } from "@e2e-dev/mobile";
 import { expect } from "e2e";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { latestBuildTools, parseBadging } from "../../verify-apk";
+import { androidPackage } from "../support/android-package";
+import { join, resolve } from "node:path";
 import { z } from "zod";
 import { parseJson } from "../support/parse-json";
 import { finishWorkout, startWorkout, tap } from "./support";
@@ -56,6 +59,13 @@ function releaseApks() {
         `Missing ${kind} signed APK. Put it at ${apk} or set ${kind === "previous" ? "FIVEFOLD_PREVIOUS_APK" : "FIVEFOLD_APK"}.`,
       );
     }
+
+    // installApp with reinstall can remove data. Check both identities first.
+    const badging = execFileSync(join(latestBuildTools(), "aapt2"), ["dump", "badging", apk], {
+      encoding: "utf8",
+    });
+
+    expect(parseBadging(badging).package, kind).toBe(androidPackage);
   }
 
   const sidecar = `${previous}.sha256`;

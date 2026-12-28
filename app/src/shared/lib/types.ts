@@ -98,6 +98,7 @@ export interface AppState {
   chart?: { id: string; metric: "load" | "max"; count: number };
   hidden?: string[];
   fivefoldNext?: "A" | "B";
+  fivefoldDays?: Weekday[];
   // settings
   unit: Unit;
   restSec: number;
@@ -274,7 +275,6 @@ export interface ActiveEntry {
 
 export interface ActiveWorkout {
   original?: Routine;
-  restUntil?: number;
   id: Id;
   d: IsoDate;
   start: number;
@@ -283,6 +283,8 @@ export interface ActiveWorkout {
   bw: number | null;
   cur: number; // index into entries currently on screen
   entries: ActiveEntry[];
+  note?: string;
+  restUntil?: number;
   sessionPlan?: SessionPlan;
 }
 

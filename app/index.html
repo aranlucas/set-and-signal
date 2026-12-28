@@ -1,23 +1,8 @@
 <!doctype html>
-<html lang="en" data-accent="violet">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="theme-color" content="#f6f7fb" />
-    <script>
-      try {
-        const state = JSON.parse(localStorage.getItem("gym_state_v1") || "null");
-        const isDark = state?.theme === "dark";
-        document.documentElement.classList.toggle("dark", isDark);
-        if (typeof state?.accent === "string") {
-          document.documentElement.dataset.accent = state.accent;
-        }
-        document
-          .querySelector('meta[name="theme-color"]')
-          ?.setAttribute("content", isDark ? "#131521" : "#f6f7fb");
-      } catch {
-        document.documentElement.classList.remove("dark");
-      }
-    </script>
+    <meta name="theme-color" content="#151619" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Set &amp; Signal" />

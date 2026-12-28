@@ -7,6 +7,8 @@ import {
   useMaterialColors,
 } from "../components/compose";
 import { useWindowDimensions } from "react-native";
+import { WIDE_SCREEN } from "../components/dimensions";
+import { browserAccount } from "../data/account-session";
 import type { Tab } from "./types";
 
 interface AppNavigationProps {
@@ -31,7 +33,11 @@ export function AppNavigation({ tab, setTab, setSelectedId }: AppNavigationProps
   // Allow for Material's 4 dp gaps and a little space on both sides.
   // Progress needs just over 4 em at labelMedium (12 sp).
   const itemWidth = (width - 4 * (tabs.length - 1)) / tabs.length;
-  const fontSize = Math.min(12, (itemWidth - 10) / (4.25 * fontScale));
+
+  const fontSize =
+    browserAccount && width / fontScale >= WIDE_SCREEN
+      ? 15
+      : Math.min(12, (itemWidth - 10) / (4.25 * fontScale));
 
   return (
     <NavigationBar containerColor={c.surfaceContainerLow}>

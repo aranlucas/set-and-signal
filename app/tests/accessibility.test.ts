@@ -6,7 +6,7 @@ import {
 } from "./support/accessibility";
 
 const node = (attrs = "", children = "") =>
-  `<node package="app.fivefold.lifts" class="android.view.View" bounds="[10,10][110,110]" ${attrs}>${children}</node>`;
+  `<node package="app.fivefold.lifts.qa" class="android.view.View" bounds="[10,10][110,110]" ${attrs}>${children}</node>`;
 
 const tree = (body: string) => parseAccessibilityTree(`<hierarchy>${body}</hierarchy>`);
 
@@ -27,13 +27,13 @@ test("flags every unnamed interactive node, including disabled controls", () => 
 
 test("uses density for 48 dp and excludes targets touching a scroll clipping edge", () => {
   const nodes = tree(
-    `<node package="app.fivefold.lifts" bounds="[10,10][500,500]" scrollable="true">${node('clickable="true" content-desc="Clipped"')}</node>`,
+    `<node package="app.fivefold.lifts.qa" bounds="[10,10][500,500]" scrollable="true">${node('clickable="true" content-desc="Clipped"')}</node>`,
   );
 
   expect(accessibilityViolations(nodes, metrics)).toEqual([]);
 
   const large = tree(
-    '<node package="app.fivefold.lifts" bounds="[20,20][146,146]" clickable="true" content-desc="Enough"/>',
+    '<node package="app.fivefold.lifts.qa" bounds="[20,20][146,146]" clickable="true" content-desc="Enough"/>',
   );
 
   expect(accessibilityViolations(large, metrics)).toEqual([]);

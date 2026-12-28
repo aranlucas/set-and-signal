@@ -27,6 +27,10 @@ const platform = (file: string) => fileURLToPath(new URL("./src/native/" + file,
 
 const adapters = new Map(
   Object.entries({
+    "./compose": "controls.tsx",
+    "../components/compose": "controls.tsx",
+    "./layout": "modifiers.ts",
+    "../components/layout": "modifiers.ts",
     "./platform": "planner.ts",
     "../planner/platform": "planner.ts",
     "./account-session": "account.ts",
@@ -84,8 +88,6 @@ export default defineConfig({
         find: /^react-native$/,
         replacement: fileURLToPath(import.meta.resolve("react-native-web")),
       },
-      { find: "@expo/ui/jetpack-compose/modifiers", replacement: platform("modifiers.ts") },
-      { find: "@expo/ui/jetpack-compose", replacement: platform("controls.tsx") },
       { find: "expo-sqlite", replacement: platform("database.ts") },
       {
         find: /^expo-(crypto|haptics|web-browser|keep-awake)$/,

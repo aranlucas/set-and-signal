@@ -1,13 +1,28 @@
 import { currentGym } from "@/domain/training/programs";
-import { useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
+import { Column, Text } from "../components/compose";
+import { weight } from "../components/layout";
+import type { ReactNode } from "react";
+import { barWeightFor } from "@/domain/training/plates";
+import { policyFor } from "@/domain/training/progression";
+import { getSnapshot } from "../data/store";
+import type { WorkoutKind } from "../domain/workout";
+import {
+  copyRoutine,
+  liftingRoutine,
+  routineDays,
+  removeRoutine,
+  saveRoutine,
+  togglePair,
+  validTarget,
+} from "./routine-draft";
 import { allExercises, searchExercises } from "@/domain/exercises/exercises";
-import { defaultConfig, modeOf, cleanupSg } from "@/domain/training/history";
+import { defaultConfig, modeOf, sideReps } from "@/domain/training/history";
 import {
   SESSION_EQUIPMENT,
   adaptSession,
   fitSession,
   createSessionRoutine,
-  validSessionConfig,
   validSessionConstraints,
   estimateSessionMinutes,
   type SessionChoice,
@@ -19,8 +34,21 @@ import {
   STARTING_STRENGTH_LIFTS,
 } from "@/domain/training/starting-strength";
 import { uid, weekdayFromNumber } from "@/shared/lib/format";
-import type { Routine, ExConfig, AppState } from "@/shared/lib/types";
-import { Button, Row, Card, Input, Info, Title, type ScreenProps } from "./ui";
+import type { Routine, ExConfig, Weekday } from "@/shared/lib/types";
+import {
+  Button,
+  Row,
+  Card,
+  Input,
+  Info,
+  Title,
+  DayPicker,
+  Rule,
+  useColors,
+  Inline,
+  PlanPage,
+  type ScreenProps,
+} from "./ui";
 import { nameOf } from "./model";
 
 interface PickerProps extends ScreenProps {
@@ -28,10 +56,18 @@ interface PickerProps extends ScreenProps {
 }
 
 export function Library({ state, save, pick }: PickerProps) {
+  const c = useColors();
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(18);
+  const [creating, create] = useState(false);
   const [custom, setCustom] = useState("");
-  const list = searchExercises(allExercises(state), query);
+  const deferred = useDeferredValue(query);
+  const exercises = useMemo(() => allExercises({ customEx: state.customEx }), [state.customEx]);
+
+  const list = useMemo(
+    () => (deferred.trim() ? searchExercises(exercises, deferred) : exercises),
+    [exercises, deferred],
+  );
 
   return (
     <>
@@ -39,39 +75,88 @@ export function Library({ state, save, pick }: PickerProps) {
         <Title>Exercise library</Title>
         <Input
           label="Search by name, equipment or muscle"
+          placeholder="Try squat, dumbbell or chest"
           value={query}
           set={(text) => {
             setQuery(text);
             setLimit(18);
           }}
         />
-        <Info>{list.length} matches</Info>
-        <Input label="Custom exercise" value={custom} set={setCustom} />
-        <Button
-          disabled={!custom.trim()}
-          onPress={() => {
-            const id = uid();
-            save((d) => {
-              d.customEx.push({ id, n: custom.trim(), bp: "other", custom: true });
-            });
-            setQuery(custom.trim());
-            setCustom("");
-          }}
-        >
-          Create exercise
-        </Button>
+        <Inline between>
+          <Info>{deferred !== query ? "Searching…" : list.length + " matches"}</Info>
+          <Button
+            plain
+            onPress={() => {
+              setCustom(query);
+              create(!creating);
+            }}
+          >
+            {creating ? "Cancel" : "Custom exercise"}
+          </Button>
+        </Inline>
+        {creating ? (
+          <>
+            <Input label="Exercise name" maxLength={80} value={custom} set={setCustom} />
+            <Button
+              primary
+              disabled={!custom.trim()}
+              onPress={() => {
+                const id = uid();
+                save((d) => {
+                  d.customEx.push({ id, n: custom.trim(), bp: "other", custom: true });
+                });
+                setQuery(custom.trim());
+                create(false);
+              }}
+            >
+              Create exercise
+            </Button>
+          </>
+        ) : null}
+        {pick && !query && !creating ? (
+          <>
+            <Rule />
+            <Info>5×5 lifts</Info>
+            <Row>
+              {STARTING_STRENGTH_LIFTS.map(({ id, key }) => (
+                <Button key={id} onPress={() => pick(id)}>
+                  {key[0].toUpperCase() + key.slice(1)}
+                </Button>
+              ))}
+            </Row>
+          </>
+        ) : null}
       </Card>
-      {list.slice(0, limit).map((ex) => (
-        <Card key={ex.id}>
-          <Title>{ex.n}</Title>
-          <Info>
-            {[ex.bp, ex.eq, ex.tg, "sm" in ex ? ex.sm.join(", ") : ex.desc]
-              .filter(Boolean)
-              .join(" · ")}
-          </Info>
-          {pick ? <Button onPress={() => pick(ex.id)}>Add {ex.n}</Button> : null}
+      {list.length ? (
+        <Card>
+          {list.slice(0, limit).map((ex, i) => (
+            <Column key={ex.id} verticalArrangement={{ spacedBy: 10 }}>
+              {i ? <Rule /> : null}
+              <Inline>
+                <Column modifiers={[weight(1)]} verticalArrangement={{ spacedBy: 4 }}>
+                  <Text color={c.onSurface} style={{ fontSize: 16, fontWeight: "600" }}>
+                    {ex.n}
+                  </Text>
+                  <Info>
+                    {[ex.bp, ex.eq, ex.tg, !pick && ("sm" in ex ? ex.sm.join(", ") : ex.desc)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Info>
+                </Column>
+                {pick ? (
+                  <Button
+                    label={"Add " + ex.n}
+                    disabled={deferred !== query}
+                    onPress={() => pick(ex.id)}
+                  >
+                    Add
+                  </Button>
+                ) : null}
+              </Inline>
+            </Column>
+          ))}
         </Card>
-      ))}
+      ) : null}
       {limit < list.length ? (
         <Button onPress={() => setLimit(limit + 30)}>More exercises</Button>
       ) : null}
@@ -81,16 +166,22 @@ export function Library({ state, save, pick }: PickerProps) {
 
 interface EditorProps extends ScreenProps {
   routine?: Routine;
+  copy?: Routine;
+  workout?: WorkoutKind;
 }
 
 interface ConfigProps {
   cfg: ExConfig;
   change: (next: ExConfig) => void;
   unit: string;
+  advanced: boolean;
+  routine: Routine;
+  name: string;
 }
 
-function Target({ cfg, change, unit }: ConfigProps) {
+function Target({ cfg, change, unit, advanced, routine, name }: ConfigProps) {
   const mode = modeOf(cfg);
+  const policy = policyFor(cfg, routine);
 
   const numbers = (
     key:
@@ -112,169 +203,181 @@ function Target({ cfg, change, unit }: ConfigProps) {
     <Input
       key={key}
       number
-      label={label}
+      label={name + ", " + label}
+      hint={label}
       value={cfg[key] === undefined ? "" : String(cfg[key])}
-      set={(text) => {
-        const n = Number(text.replace(",", "."));
-
-        if (Number.isFinite(n) && n >= 0 && n <= 10000) {
-          change({ ...cfg, [key]: text ? n : undefined });
-        }
-      }}
+      set={(text) => change({ ...cfg, [key]: text && text !== "." ? Number(text) : undefined })}
     />
   );
 
   return (
     <>
       <Row>
-        {(["reps", "time", "cardio"] as const).map((value) => (
-          <Button
-            key={value}
-            active={mode === value}
-            onPress={() => change({ id: cfg.id, ...defaultConfig(cfg.id, value), mode: value })}
-          >
-            {value}
-          </Button>
-        ))}
-      </Row>
-      <Row>
         {numbers("sets", "Sets")}
         {mode === "reps"
-          ? numbers("reps", cfg.side ? "Total reps (both sides)" : "Reps")
+          ? numbers("reps", cfg.side ? "Total reps" : "Reps")
           : mode === "time"
             ? numbers("sec", "Seconds")
             : numbers("min", "Minutes")}
-        {mode === "cardio" ? numbers("speed", "km/h") : numbers("weight", unit)}
+        {mode === "cardio"
+          ? numbers("speed", "km/h")
+          : numbers("weight", (cfg.bodyweight ? "Added " : "") + unit)}
       </Row>
-      {mode !== "cardio" ? (
+      {cfg.side && cfg.reps && mode === "reps" ? (
+        <Info>{sideReps(cfg.reps)} reps per side</Info>
+      ) : null}
+      {!validTarget(cfg) ? (
+        <Info>
+          Use 1–12 sets and{" "}
+          {mode === "reps" ? "1–100 reps" : mode === "time" ? "1–600 seconds" : "1–180 minutes"}.
+          Check the other targets in Options.
+        </Info>
+      ) : null}
+      {advanced ? (
         <>
-          <Info>Progression</Info>
           <Row>
-            {(mode === "time"
-              ? (["off", "time"] as const)
-              : (["off", "linear", "double", "greyskull"] as const)
-            ).map((policy) => (
+            {(["reps", "time", "cardio"] as const).map((value) => (
               <Button
-                key={policy}
-                active={!cfg.program && cfg.prog === policy}
-                onPress={() => change({ ...cfg, program: undefined, prog: policy })}
+                key={value}
+                grow
+                selected={mode === value}
+                onPress={() => {
+                  if (value !== mode) {
+                    change({
+                      id: cfg.id,
+                      ...defaultConfig(cfg.id, value),
+                      mode: value,
+                      sets: cfg.sets,
+                      sg: cfg.sg,
+                    });
+                  }
+                }}
               >
-                {policy}
+                {value === "time" ? "Timed" : value === "reps" ? "Reps" : "Cardio"}
               </Button>
             ))}
           </Row>
-          {mode === "reps" ? (
+          {mode !== "cardio" ? (
             <>
+              <Info>Progression</Info>
               <Row>
-                {(["531", "block", "triple"] as const).map((program) => (
+                {(mode === "time"
+                  ? (["off", "time"] as const)
+                  : (["off", "linear", "double", "greyskull"] as const)
+                ).map((value) => (
                   <Button
-                    key={program}
-                    active={cfg.program === program}
-                    onPress={() => change({ ...cfg, program, prog: "off", backoff: undefined })}
+                    key={value}
+                    selected={!cfg.program && policy === value}
+                    onPress={() => change({ ...cfg, program: undefined, prog: value })}
                   >
-                    {program === "531"
-                      ? "5/3/1"
-                      : program === "block"
-                        ? "Accumulation / intensification"
-                        : "Triple progression"}
+                    {value[0].toUpperCase() + value.slice(1)}
                   </Button>
                 ))}
               </Row>
-              {cfg.program === "triple" ? (
-                numbers("maxSets", "Maximum sets")
-              ) : cfg.program ? (
+              {mode === "reps" ? (
                 <>
-                  {numbers("trainingMax", "Training max (" + unit + ")")}
-                  <Info>Four sessions per cycle. Increment applies after each cycle.</Info>
+                  <Row>
+                    {(["531", "block", "triple"] as const).map((program) => (
+                      <Button
+                        key={program}
+                        selected={cfg.program === program}
+                        onPress={() => change({ ...cfg, program, prog: "off", backoff: undefined })}
+                      >
+                        {program === "531"
+                          ? "5/3/1"
+                          : program === "block"
+                            ? "Accumulation / intensification"
+                            : "Triple progression"}
+                      </Button>
+                    ))}
+                  </Row>
+                  {cfg.program === "triple" ? (
+                    numbers("maxSets", "Maximum sets")
+                  ) : cfg.program ? (
+                    <>
+                      {numbers("trainingMax", "Training max (" + unit + ")")}
+                      <Info>Four sessions per cycle. Increment applies after each cycle.</Info>
+                    </>
+                  ) : null}
+                  {!cfg.program ? (
+                    <Row>
+                      {numbers("backoff", "Back-off % of top set")}
+                      {cfg.backoff ? numbers("backoffReps", "Back-off reps") : null}
+                    </Row>
+                  ) : null}
+                  <Info>AMRAP · as many reps as possible</Info>
+                  <Row>
+                    {([undefined, "last", "all"] as const).map((value) => (
+                      <Button
+                        key={value ?? "none"}
+                        selected={cfg.failure === value}
+                        onPress={() => change({ ...cfg, failure: value })}
+                      >
+                        {value === "all" ? "All sets" : value ? "Last set" : "Program default"}
+                      </Button>
+                    ))}
+                  </Row>
                 </>
               ) : null}
-              {!cfg.program ? (
-                <Row>
-                  {numbers("backoff", "Back-off % of top set")}
-                  {cfg.backoff ? numbers("backoffReps", "Back-off reps") : null}
-                </Row>
-              ) : null}
-              <Info>AMRAP · as many reps as possible</Info>
               <Row>
-                {([undefined, "last", "all"] as const).map((value) => (
-                  <Button
-                    key={value ?? "none"}
-                    active={cfg.failure === value}
-                    onPress={() => change({ ...cfg, failure: value })}
-                  >
-                    {value === "all" ? "All sets" : value ? "Last set" : "Program default"}
-                  </Button>
-                ))}
+                {cfg.program || policy !== "off"
+                  ? numbers("inc", mode === "time" ? "Add seconds" : "Increment")
+                  : null}
+                {mode === "reps" &&
+                (cfg.program === "triple" ||
+                  policy === "double" ||
+                  cfg.bodyweight ||
+                  cfg.repsMin ||
+                  cfg.repsMax) ? (
+                  <>
+                    {numbers("repsMin", "Minimum reps")}
+                    {numbers("repsMax", "Maximum reps")}
+                  </>
+                ) : null}
+              </Row>
+              <Row>
+                <Button
+                  check={!!cfg.bodyweight}
+                  onPress={() => change({ ...cfg, bodyweight: !cfg.bodyweight })}
+                >
+                  Bodyweight
+                </Button>
+                <Button check={!!cfg.side} onPress={() => change({ ...cfg, side: !cfg.side })}>
+                  Per side
+                </Button>
               </Row>
             </>
           ) : null}
-          <Row>
-            {numbers("inc", "Increment")}
-            {mode === "reps" ? (
-              <>
-                {numbers("repsMin", "Minimum reps")}
-                {numbers("repsMax", "Maximum reps")}
-              </>
-            ) : null}
-          </Row>
-          <Row>
-            <Button
-              active={!!cfg.bodyweight}
-              onPress={() => change({ ...cfg, bodyweight: !cfg.bodyweight })}
-            >
-              Bodyweight
-            </Button>
-            <Button active={!!cfg.side} onPress={() => change({ ...cfg, side: !cfg.side })}>
-              Per side
-            </Button>
-          </Row>
         </>
       ) : null}
     </>
   );
 }
 
-function removeRoutine(d: AppState, id: string) {
-  d.routines = d.routines.filter((item) => item.id !== id);
-
-  for (const items of Object.values(d.week)) {
-    if (items) {
-      for (let i = items.length - 1; i >= 0; i--) {
-        if (items[i].routineId === id) {
-          items.splice(i, 1);
-        }
-      }
-    }
-  }
-
-  for (const [date, day] of Object.entries(d.dayPlan)) {
-    if (!day.sessions) {
-      continue;
-    }
-
-    day.sessions = day.sessions.filter((s) => s.routineId !== id);
-
-    if (!day.sessions.length) {
-      delete d.dayPlan[date];
-    }
-  }
+interface DraftProps extends ScreenProps {
+  initial: Routine;
+  days: Weekday[];
+  title: string;
+  onConfirm: (draft: Routine, days: Weekday[]) => void;
+  action: string;
+  before?: ReactNode;
+  after?: ReactNode;
 }
 
-export function Editor(props: EditorProps) {
-  const { state, routine, save } = props;
-
-  const [draft, set] = useState<Routine>(
-    () => routine ?? { id: uid(), name: "", emoji: "barbell", ex: [] },
-  );
-
+export function RoutineForm(props: DraftProps) {
+  const { state, initial, title, action, onConfirm } = props;
+  const [draft, set] = useState(initial);
+  const [days, repeat] = useState(props.days);
   const [backup, selectBackup] = useState<number | null>(null);
   const [adding, choose] = useState(false);
-  const [confirm, ask] = useState(false);
+  const [options, showOptions] = useState<number | null>(null);
   const change = (ex: ExConfig[]) => set({ ...draft, ex });
+  const targetsReady = !!draft.ex.length && draft.ex.every(validTarget);
+  const valid = !!draft.name.trim() && targetsReady;
 
   if (adding || backup !== null) {
     return (
-      <>
+      <PlanPage key="library" go={props.go}>
         <Button
           onPress={() => {
             choose(false);
@@ -289,7 +392,7 @@ export function Editor(props: EditorProps) {
             if (backup !== null) {
               const cfg = draft.ex[backup];
 
-              if (id !== cfg.id) {
+              if (cfg.id !== id) {
                 change(
                   draft.ex.with(backup, {
                     ...cfg,
@@ -303,140 +406,225 @@ export function Editor(props: EditorProps) {
               return;
             }
 
-            change([...draft.ex, { id, ...defaultConfig(id) }]);
+            change([
+              ...draft.ex,
+              { id, ...defaultConfig(id, undefined, barWeightFor(state.unit, state.plates)) },
+            ]);
             choose(false);
           }}
         />
-      </>
+      </PlanPage>
     );
   }
 
   return (
-    <>
+    <PlanPage key="edit" go={props.go}>
+      {props.before}
       <Card>
-        <Title>{routine ? "Edit routine" : "New routine"}</Title>
-        <Input label="Routine name" value={draft.name} set={(name) => set({ ...draft, name })} />
+        <Title>{title}</Title>
+        <Input
+          label="Routine name"
+          maxLength={60}
+          placeholder="e.g. Friday strength"
+          value={draft.name}
+          set={(name) => set({ ...draft, name })}
+        />
         <Input
           label="Routine notes"
           value={draft.note ?? ""}
           set={(note) => set({ ...draft, note })}
         />
-        <Info>
-          {draft.ex.length} exercises · {estimateSessionMinutes(draft.ex, state.restSec)} min
-        </Info>
+        <Info>{days.length ? "Repeat weekly" : "Repeat weekly · optional"}</Info>
+        <DayPicker days={days} change={repeat} />
+        {targetsReady ? (
+          <Info>
+            {draft.ex.length} {draft.ex.length === 1 ? "exercise" : "exercises"} ·{" "}
+            {draft.ex.reduce((n, cfg) => n + (cfg.sets ?? 0), 0)} sets · ~
+            {estimateSessionMinutes(draft.ex, state.restSec)} min
+          </Info>
+        ) : null}
       </Card>
-      {draft.ex.map((cfg, index) => (
-        <Card key={cfg.id + "-" + index}>
-          <Title>
-            {index + 1}. {nameOf(cfg.id)}
-          </Title>
-          <Input
-            label="Exercise instructions"
-            value={cfg.cue ?? ""}
-            set={(cue) => change(draft.ex.with(index, { ...cfg, cue }))}
-          />
-          <Row>
-            {cfg.backups?.map((id) => (
-              <Button
-                key={id}
-                onPress={() =>
-                  change(
-                    draft.ex.with(index, { ...cfg, backups: cfg.backups?.filter((b) => b !== id) }),
-                  )
-                }
-              >
-                {nameOf(id)} ×
+      {draft.ex.map((cfg, index) => {
+        const expanded = options === index;
+        const name = nameOf(cfg.id);
+        const previous = draft.ex[index - 1];
+        const paired = !!cfg.sg && previous?.sg === cfg.sg;
+
+        return (
+          <Card key={cfg.id + "-" + index}>
+            <Inline>
+              <Column modifiers={[weight(1)]}>
+                <Title>
+                  {index + 1}. {name}
+                </Title>
+              </Column>
+              <Button plain onPress={() => showOptions(expanded ? null : index)}>
+                {expanded ? "Close" : "Options"}
               </Button>
-            ))}
-            <Button onPress={() => selectBackup(index)}>Add backup exercise</Button>
-          </Row>
-          <Target
-            cfg={cfg}
-            unit={state.unit}
-            change={(next) => change(draft.ex.with(index, next))}
-          />
-          <Row>
-            {index > 0 ? (
+            </Inline>
+            {expanded ? (
               <>
-                <Button
-                  onPress={() =>
-                    change(draft.ex.with(index - 1, cfg).with(index, draft.ex[index - 1]))
-                  }
-                >
-                  Move up
-                </Button>
-                <Button
-                  active={!!cfg.sg && draft.ex[index - 1].sg === cfg.sg}
-                  onPress={() => {
-                    const prev = draft.ex[index - 1];
-                    const sg = prev.sg && cfg.sg === prev.sg ? undefined : (prev.sg ?? uid());
-                    change(draft.ex.with(index - 1, { ...prev, sg }).with(index, { ...cfg, sg }));
-                  }}
-                >
-                  Pair with previous
-                </Button>
+                {" "}
+                <Input
+                  label="Exercise instructions"
+                  value={cfg.cue ?? ""}
+                  set={(cue) => change(draft.ex.with(index, { ...cfg, cue }))}
+                />
+                <Row>
+                  {cfg.backups?.map((id) => (
+                    <Button
+                      key={id}
+                      onPress={() =>
+                        change(
+                          draft.ex.with(index, {
+                            ...cfg,
+                            backups: cfg.backups?.filter((b) => b !== id),
+                          }),
+                        )
+                      }
+                    >
+                      {nameOf(id)} ×
+                    </Button>
+                  ))}
+                  <Button onPress={() => selectBackup(index)}>Add backup exercise</Button>
+                </Row>
               </>
             ) : null}
-            <Button danger onPress={() => change(draft.ex.filter((_, i) => i !== index))}>
-              Remove
-            </Button>
-          </Row>
-        </Card>
-      ))}
-      <Button onPress={() => choose(true)}>Add exercise</Button>
-      <Button
-        active
-        onPress={() =>
-          save((d) => {
-            if (
-              !draft.name.trim() ||
-              draft.name.length > 60 ||
-              !draft.ex.length ||
-              !draft.ex.every(validSessionConfig)
-            ) {
-              throw new Error("Add a name and valid exercise targets before saving.");
-            }
-
-            const copy = {
-              ...draft,
-              name: draft.name.trim(),
-              ex: draft.ex.map((cfg) => ({ ...cfg })),
-            };
-
-            cleanupSg(copy.ex);
-            const at = d.routines.findIndex((r) => r.id === draft.id);
-
-            if (at < 0) {
-              d.routines.push(copy);
-            } else {
-              d.routines[at] = copy;
-            }
-          }, "plan")
-        }
-      >
-        Save routine
-      </Button>
-      {routine ? (
-        <Button
-          danger
-          onPress={() => (confirm ? save((d) => removeRoutine(d, routine.id), "plan") : ask(true))}
-        >
-          {confirm ? "Confirm removal from schedule" : "Delete routine"}
+            <Target
+              cfg={cfg}
+              name={name}
+              routine={draft}
+              unit={state.unit}
+              advanced={expanded}
+              change={(next) => change(draft.ex.with(index, next))}
+            />
+            {paired ? <Info>Superset with {nameOf(previous.id)}</Info> : null}
+            {expanded ? (
+              <Row>
+                {index > 0 ? (
+                  <>
+                    <Button
+                      onPress={() => {
+                        change(draft.ex.with(index - 1, cfg).with(index, previous));
+                        showOptions(index - 1);
+                      }}
+                    >
+                      Move up
+                    </Button>
+                    <Button selected={paired} onPress={() => change(togglePair(draft.ex, index))}>
+                      {paired ? "Unpair from previous" : "Pair with previous"}
+                    </Button>
+                  </>
+                ) : null}
+                <Button
+                  plain
+                  danger
+                  onPress={() => {
+                    change(draft.ex.filter((_, i) => i !== index));
+                    showOptions(null);
+                  }}
+                >
+                  Remove
+                </Button>
+              </Row>
+            ) : null}
+          </Card>
+        );
+      })}
+      {targetsReady && !draft.name.trim() ? <Info>Add a routine name to save.</Info> : null}
+      <Row>
+        <Button icon="add" grow primary={!draft.ex.length} onPress={() => choose(true)}>
+          Add exercise
         </Button>
-      ) : null}
-    </>
+        <Button
+          grow
+          primary={!!draft.ex.length}
+          disabled={!valid}
+          onPress={() => onConfirm(draft, days)}
+        >
+          {action}
+        </Button>
+      </Row>
+      {props.after}
+    </PlanPage>
   );
 }
 
-export function Templates({ save, state }: ScreenProps) {
+export function Editor(props: EditorProps) {
+  const { state, routine, copy, workout, save } = props;
+  const [original] = useState(routine);
+  const [confirm, ask] = useState(false);
+
+  const [initial] = useState<Routine>(() => {
+    if (workout) {
+      return copyRoutine(liftingRoutine(getSnapshot().state, workout, state.unit));
+    }
+
+    return copy
+      ? copyRoutine(copy)
+      : (routine ?? { id: uid(), name: "", emoji: "barbell", ex: [] });
+  });
+
+  const [originalDays] = useState(() => routineDays(state, initial.id));
+
+  return (
+    <RoutineForm
+      {...props}
+      before={
+        workout || copy ? (
+          <Info>You’re editing a copy. Your original workout stays the same.</Info>
+        ) : null
+      }
+      initial={initial}
+      title={original ? "Edit routine" : "New routine"}
+      days={originalDays}
+      action="Save routine"
+      onConfirm={(draft, days) =>
+        save((d) => saveRoutine(d, draft, days, original, originalDays), "plan")
+      }
+      after={
+        original ? (
+          <Button
+            danger
+            plain
+            onPress={() => (confirm ? save((d) => removeRoutine(d, original), "plan") : ask(true))}
+          >
+            {confirm ? "Confirm removal from schedule" : "Delete routine"}
+          </Button>
+        ) : null
+      }
+    />
+  );
+}
+
+export function Templates({ save, state, go }: ScreenProps) {
   const [weights, setWeights] = useState(() => suggestedStartingWeights("new", state.unit));
 
   return (
     <>
       <Card>
-        <Title>Starting strength</Title>
+        <Title>StrongLifts 5×5</Title>
         <Info>
-          Choose starting loads in {state.unit}. Templates append to the current schedule.
+          Train alternates A and B after each workout. Start there for automatic increases and
+          deloads.
+        </Info>
+        <Button primary onPress={() => go("train")}>
+          Open in Train
+        </Button>
+        <Row>
+          <Button grow onPress={() => go("customize/A")}>
+            Customize A
+          </Button>
+          <Button grow onPress={() => go("customize/B")}>
+            Customize B
+          </Button>
+        </Row>
+      </Card>
+      <Card>
+        <Title>Fixed 5×5 schedule</Title>
+        <Info>
+          Add A on Monday and Friday and B on Wednesday. Choose starting loads in {state.unit}.
+          Existing sessions stay on the schedule.
         </Info>
         <Row>
           {(["new", "some", "confident"] as const).map((level) => (
@@ -464,7 +652,7 @@ export function Templates({ save, state }: ScreenProps) {
           />
         ))}
         <Button
-          active
+          primary
           onPress={() =>
             save((d) => {
               const plan = createStartingStrengthPlan(weights);
@@ -483,7 +671,7 @@ export function Templates({ save, state }: ScreenProps) {
           Add strength plan
         </Button>
       </Card>
-      {CURATED.map((plan) => (
+      {CURATED.filter((plan) => plan.key !== "linear-5x5").map((plan) => (
         <Card key={plan.key}>
           <Title>{plan.name}</Title>
           <Info>{plan.eq.join(" · ")}</Info>
@@ -543,7 +731,7 @@ export function Adapt({ state, save, routine }: EditorProps) {
           {SESSION_EQUIPMENT.map((item) => (
             <Button
               key={item}
-              active={equipment.includes(item)}
+              selected={equipment.includes(item)}
               onPress={() => {
                 select([]);
                 set(
@@ -577,7 +765,7 @@ export function Adapt({ state, save, routine }: EditorProps) {
             {[...row.options.map((opt) => opt.id), ""].map((id) => (
               <Button
                 key={id}
-                active={id === row.planned?.id}
+                selected={id === row.planned?.id}
                 onPress={() => {
                   const next = choices.slice();
                   next[i] = { id };
@@ -591,7 +779,7 @@ export function Adapt({ state, save, routine }: EditorProps) {
         </Card>
       ))}
       <Button
-        active
+        primary
         onPress={() =>
           save((d) => {
             d.routines.push(

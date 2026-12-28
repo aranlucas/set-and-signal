@@ -1,60 +1,98 @@
-import { Pressable, Text, View } from "react-native";
+import { useWindowDimensions } from "react-native";
+import { Column, Row, Text, useMaterialColors } from "./compose";
+import {
+  defaultMinSize,
+  fillMaxWidth,
+  paddingAll,
+  background,
+  semantics,
+  weight,
+  selectable,
+} from "./layout";
+import { roundedClip } from "./modifiers";
 
 interface QuickLogProps {
   exercises: {
     name: string;
-    sets: { label: string; done: boolean }[];
+    group?: string;
+    target?: string;
+    sets: { label: string; done: boolean; result?: string; missed?: boolean }[];
     onPress: (index: number) => void;
   }[];
 }
 
 export function QuickLog({ exercises }: QuickLogProps) {
+  const c = useMaterialColors();
+  const { width, fontScale } = useWindowDimensions();
+  // Keep an entire 5×5 lift in one row at 320 dp. Longer custom sets wrap.
+  const columns = Math.max(1, Math.min(5, Math.floor((width - 50) / (48 * fontScale + 6))));
+
   return (
-    <View style={{ gap: 12 }}>
-      {exercises.map(({ name, sets, onPress }, index) => (
-        <View
+    <Column modifiers={[fillMaxWidth()]} verticalArrangement={{ spacedBy: 10 }}>
+      {exercises.map(({ name, group, target, sets, onPress }, index) => (
+        <Column
           key={index}
-          style={{ backgroundColor: "#123a31", padding: 16, borderRadius: 20, gap: 14 }}
+          modifiers={[
+            fillMaxWidth(),
+            roundedClip(16),
+            background(c.surfaceContainerLow),
+            paddingAll(12),
+          ]}
+          verticalArrangement={{ spacedBy: 10 }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={{ color: "#ffffff", flex: 1, fontSize: 18, fontWeight: "700" }}>
-              {name}
+          {group ? (
+            <Text color={c.primary} style={{ fontSize: 13, fontWeight: "600" }}>
+              {group}
             </Text>
-            <Text style={{ color: "#c4ead9" }}>
-              {sets.filter((set) => set.done).length} / {sets.length}
+          ) : null}
+          <Row
+            modifiers={[fillMaxWidth()]}
+            horizontalArrangement={{ spacedBy: 8 }}
+            verticalAlignment="center"
+          >
+            <Column modifiers={[weight(1)]}>
+              <Text style={{ fontSize: 17, fontWeight: "700" }}>{name}</Text>
+            </Column>
+            <Text color={c.onSurfaceVariant} style={{ fontSize: 15, fontWeight: "600" }}>
+              {target ?? sets.filter((set) => set.done).length + " / " + sets.length}
             </Text>
-          </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {sets.map(({ label, done }, i) => (
-              <Pressable
-                key={i}
-                accessibilityRole="button"
-                aria-selected={done}
-                accessibilityLabel={`${name}, ${i + 1}, ${label}`}
-                onPress={() => onPress(i)}
-                style={({ pressed }) => ({
-                  minWidth: 72,
-                  flexGrow: 1,
-                  alignItems: "center",
-                  borderRadius: 14,
-                  padding: 10,
-                  gap: 4,
-                  backgroundColor: done ? "#bcf7cf" : "#285348",
-                  opacity: pressed ? 0.7 : 1,
+          </Row>
+          {Array.from({ length: Math.ceil(sets.length / columns) }, (_, line) => (
+            <Row key={line} horizontalArrangement={{ spacedBy: 6 }} modifiers={[fillMaxWidth()]}>
+              {sets
+                .slice(line * columns, (line + 1) * columns)
+                .map(({ label, done, result, missed }, offset) => {
+                  const i = line * columns + offset;
+
+                  return (
+                    <Column
+                      key={i}
+                      horizontalAlignment="center"
+                      verticalArrangement="center"
+                      modifiers={[
+                        weight(1),
+                        defaultMinSize({ minHeight: 52 }),
+                        roundedClip(12),
+                        background(
+                          missed ? c.errorContainer : done ? c.primary : c.surfaceContainerHighest,
+                        ),
+                        semantics({ contentDescription: name + ", " + (i + 1) + ", " + label }),
+                        selectable(done, () => onPress(i)),
+                      ]}
+                    >
+                      <Text
+                        color={missed ? c.onErrorContainer : done ? c.onPrimary : c.onSurface}
+                        style={{ fontWeight: "700", fontSize: 18 }}
+                      >
+                        {done ? (result ?? "✓") : i + 1}
+                      </Text>
+                    </Column>
+                  );
                 })}
-              >
-                <Text
-                  style={{ fontWeight: "700", fontSize: 17, color: done ? "#103a2d" : "#ffffff" }}
-                >
-                  {done ? "✓ " : ""}
-                  {i + 1}
-                </Text>
-                <Text style={{ color: done ? "#103a2d" : "#d1eee4" }}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+            </Row>
+          ))}
+        </Column>
       ))}
-    </View>
+    </Column>
   );
 }

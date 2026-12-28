@@ -1,16 +1,29 @@
-# Android design direction
+# Workout screens
 
-## Confirmed Direction
+## Priorities
 
-StrongLifts-style focus leads the design. Strong and Hevy inform compact layout and previous-performance context. Keep the fixed 5×5 lifting loop central.
+Make the next StrongLifts workout and its starting loads visible on Train.
+Keep start, set logging, corrections and rest controls within reach. Offer
+custom and AI planning beside the workout without adding a step to start it.
+Keep an unfinished session easy to resume.
 
-## Native System
+## Controls and color
 
-Use Expo UI's Jetpack Compose controls and Material type/color roles. The current release uses a green seeded Material palette, neutral tonal surfaces, light/dark/system appearance, and official Material Symbols (Outlined style) from `@expo/material-symbols`, imported per icon from the package instead of copied into `assets/`.
+Use Expo UI for all five tabs, the plan editor and workout sheets. Use
+Jetpack Compose on Android and the universal components on iOS and web.
+Use Material Symbols, SF Symbols and Lucide on their respective platforms.
 
-Use 16dp screen gutters and an 8dp spacing rhythm. Set targets are numbered, at least 48dp, and separated by 8dp. Respect native font scaling and allow content to wrap and scroll.
+Start with a graphite background, slightly lighter surfaces and warm orange
+for the main action, today and logged sets. Use the darker orange on light
+surfaces. Preserve the user's Light, Dark or System setting. Show progress
+with numbers and selected states as well as color.
 
-## Workout Hierarchy
+Use 16 dp phone gutters and an 8 dp spacing rhythm. Leave room for five
+numbered set targets per row at standard text sizes. Aim for at least 48 dp
+per target. Respect native font scaling and let longer rows wrap and scroll.
+On wide screens keep the workout and weekly overview side by side.
+
+## Workout hierarchy
 
 Show workout identity and reachable Finish/Undo actions in the app bar. Lead each exercise with its name, editable load, numbered counters and previous result. Unlogged counters show +; partial results include the target, such as 0/5. Put secondary warm-up and plate tools in a native sheet.
 

@@ -25,6 +25,10 @@ interface Identity {
   unit: Unit;
 }
 
+interface CountRow {
+  count: number;
+}
+
 interface QueuedRow {
   seq: number;
   value: string;
@@ -94,7 +98,14 @@ export function cloudProfile(db: StorageDatabase, uid: string): HostedDocument {
   return hostedDocumentSchema.parse(joinState(cloudRecords(db, uid), 0));
 }
 
-export function pendingBatches(db: StorageDatabase, uid: string): PendingBatch[] {
+export function pendingCount(db: StorageDatabase, uid: string) {
+  return (
+    db.getFirstSync<CountRow>("SELECT count(*) AS count FROM cloud_queue WHERE uid=?", uid)
+      ?.count ?? 0
+  );
+}
+
+export function pendingBatches(db: StorageDatabase, uid: string, limit = -1): PendingBatch[] {
   let installation = db.getFirstSync<ValueRow>(
     "SELECT value FROM cloud_installation WHERE id=1",
   )?.value;
@@ -105,7 +116,11 @@ export function pendingBatches(db: StorageDatabase, uid: string): PendingBatch[]
   }
 
   return db
-    .getAllSync<QueuedRow>("SELECT seq,value FROM cloud_queue WHERE uid=? ORDER BY seq", uid)
+    .getAllSync<QueuedRow>(
+      "SELECT seq,value FROM cloud_queue WHERE uid=? ORDER BY seq LIMIT ?",
+      uid,
+      limit,
+    )
     .map((row) => ({
       seq: row.seq,
       operationId: `${installation}/${uid}/${row.seq}`,

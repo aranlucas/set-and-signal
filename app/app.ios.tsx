@@ -1,3 +1,4 @@
+import { Host } from "@expo/ui";
 import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -16,7 +17,9 @@ export default function App() {
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
         <Palette.Provider value={colors}>
           <StatusBar style={mode === "dark" ? "light" : "dark"} />
-          <Application />
+          <Host style={{ flex: 1 }} colorScheme={mode} seedColor={colors.primary}>
+            <Application />
+          </Host>
         </Palette.Provider>
       </SafeAreaView>
     </SafeAreaProvider>

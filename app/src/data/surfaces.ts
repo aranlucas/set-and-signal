@@ -42,14 +42,16 @@ export function syncWorkoutNotification(state: AppState, enabled: boolean) {
   const left = (state.rest?.endsAt ?? 0) - Date.now();
 
   if (enabled && left > 0) {
-    restEnded = setTimeout(() => syncWorkoutNotification(state, enabled), left + 50);
+    restEnded = setTimeout(() => {
+      void syncWorkoutNotification(state, enabled).catch(() => {});
+    }, left + 50);
   }
 
   const props = enabled ? notificationProps(state) : null;
   const key = JSON.stringify(props);
 
   if (key === lastNotification) {
-    return;
+    return queue;
   }
 
   lastNotification = key;
@@ -67,7 +69,14 @@ export function syncWorkoutNotification(state: AppState, enabled: boolean) {
         importance: Notifications.AndroidImportance.LOW,
         showBadge: false,
       });
-      await channel;
+
+      try {
+        await channel;
+      } catch {
+        channel = undefined;
+        throw new Error("Couldn't initialize the workout notification channel.");
+      }
+
       // Posting with the same id replaces the notification in place.
       await WorkoutNotification.post(props, {
         id,
@@ -75,7 +84,7 @@ export function syncWorkoutNotification(state: AppState, enabled: boolean) {
         ongoing: true,
         title: props.title,
         text: props.status,
-        color: "#216B53",
+        color: "#FF863C",
       });
 
       return true;
@@ -86,4 +95,6 @@ export function syncWorkoutNotification(state: AppState, enabled: boolean) {
 
       return false;
     });
+
+  return queue;
 }

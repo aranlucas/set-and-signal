@@ -16,7 +16,7 @@ export function SetCounters({ exercise: e, onPress }: SetCountersProps) {
   const next = e.sets.findIndex((r) => r === null);
 
   return (
-    <Row modifiers={[fillMaxWidth()]}>
+    <Row modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 6 }}>
       {Array.from({ length: COLUMNS }, (_, i) => {
         if (i >= e.sets.length) {
           return <Column key={i} modifiers={[weight(1)]} />;
@@ -72,7 +72,8 @@ export function SetCounters({ exercise: e, onPress }: SetCountersProps) {
               }}
               modifiers={[
                 // A minimum rather than a fixed size lets "3/5" grow with font scaling.
-                defaultMinSize({ minWidth: 56, minHeight: 56 }),
+                fillMaxWidth(),
+                defaultMinSize({ minWidth: 48, minHeight: 52 }),
                 semantics({
                   contentDescription: `${NAMES[e.lift]}, set ${i + 1} of ${e.sets.length}, ${reps === null ? (onPress ? "not logged. Tap to log 5 reps" : "skipped") : `${reps} of 5 reps${onPress ? ". Tap to edit reps" : ""}`}`,
                 }),

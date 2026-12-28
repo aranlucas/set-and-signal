@@ -24,7 +24,7 @@ test("reads one day's training and recovery together and keeps gaps visible", as
   );
 
   await trained.first().click();
-  await expect(trained.first()).toHaveAttribute("aria-selected", "true");
+  await expect(trained.first()).toHaveAttribute("aria-pressed", "true");
   await expect(screen.getByText("No workout logged", { exact: true })).toHaveCount(0);
 
   // A night with nothing received says so instead of reading as zero.

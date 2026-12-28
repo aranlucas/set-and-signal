@@ -1,33 +1,62 @@
 import { useEffect, useState } from "react";
 import { HealthImport, PhotoLog } from "./extras";
-import { View } from "react-native";
+import { Column, Row as Line, Text } from "../components/compose";
+import {
+  background,
+  defaultMinSize,
+  fillMaxWidth,
+  padding,
+  selectable,
+  semantics,
+  testID,
+  weight,
+} from "../components/layout";
+import { roundedClip } from "../components/modifiers";
 import { z } from "zod";
 import { todayISO, weekdayOf } from "@/shared/lib/format";
-import { effectiveSessions } from "@/domain/training/schedule";
+import { DAY_NAMES, WEEK, isLiftingRoutine } from "./routine-draft";
+import { workoutDate } from "../domain/format";
+import { effectiveSessions, isLiftingDay } from "@/domain/training/schedule";
 import { buildTimeline, timelineDates, shiftDate } from "@/features/recovery/timeline";
 import { demoRecovery } from "@/features/recovery/demoRecovery";
 import { cloudApi, useCloudUser } from "../data/cloud";
 import { demo } from "./platform";
-import { Card, Title, Button, Row, Input, Info, numeric, fmt, type ScreenProps } from "./ui";
+import {
+  Card,
+  Title,
+  Button,
+  DayPicker,
+  Row,
+  Input,
+  Info,
+  numeric,
+  fmt,
+  useColors,
+  Inline,
+  type ScreenProps,
+} from "./ui";
 
-export function Calendar({ state, save, date }: ScreenProps & DateProps) {
+export function Calendar({ state, save, date, go }: ScreenProps & DateProps) {
+  const c = useColors();
   const [day, set] = useState(date ?? todayISO());
-  const [weekly, repeat] = useState(true);
+  const [weekly, repeat] = useState(!date);
   const [time, start] = useState("");
   const [label, name] = useState("");
-  const weekday = weekdayOf(new Date(day + "T12:00:00"));
+  const [options, show] = useState(false);
+  const selected = new Date(day + "T12:00:00");
+  const weekday = weekdayOf(selected);
   const sessions = weekly ? (state.week[weekday] ?? []) : effectiveSessions(state, day);
-
-  const title = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][
-    weekday
-  ];
+  const title = DAY_NAMES[weekday];
+  const monday = shiftDate(day, -((weekday + 6) % 7));
+  const custom = state.routines.filter((item) => !isLiftingRoutine(item));
+  const validTime = !time || /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 
   function update(next: typeof sessions) {
     save((d) => {
       if (weekly) {
         d.week[weekday] = next;
       } else {
-        d.dayPlan[day] = next.length ? { sessions: next } : { rest: true };
+        d.dayPlan[day] = { sessions: next };
       }
     });
   }
@@ -36,67 +65,175 @@ export function Calendar({ state, save, date }: ScreenProps & DateProps) {
     <>
       <Card>
         <Title>Training schedule</Title>
-        <Row>
-          <Button onPress={() => set(shiftDate(day, -7))}>Previous week</Button>
-          <Button onPress={() => set(todayISO())}>Today</Button>
-          <Button onPress={() => set(shiftDate(day, 7))}>Next week</Button>
-        </Row>
-        {Array.from({ length: 7 }, (_, i) => shiftDate(day, i - ((weekday + 6) % 7))).map((iso) => (
-          <Button active={iso === day} key={iso} onPress={() => set(iso)}>
-            {iso} ·{" "}
-            {effectiveSessions(state, iso)
-              .map((s) => state.routines.find((r) => r.id === s.routineId)?.name)
-              .join(", ") || "Rest"}
+        <Inline between>
+          <Button plain label="Previous week" onPress={() => set(shiftDate(day, -7))}>
+            ‹ Prev
           </Button>
-        ))}
+          <Button plain onPress={() => set(todayISO())}>
+            Today
+          </Button>
+          <Button plain label="Next week" onPress={() => set(shiftDate(day, 7))}>
+            Next ›
+          </Button>
+        </Inline>
+        <Line modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 4 }}>
+          {WEEK.map((key, i) => {
+            const iso = shiftDate(monday, i);
+            const current = iso === day;
+            const planned = isLiftingDay(state, iso) || !!effectiveSessions(state, iso).length;
+            const ink = current ? c.onPrimary : planned ? c.onPrimaryContainer : c.onSurfaceVariant;
+
+            return (
+              <Column
+                key={iso}
+                horizontalAlignment="center"
+                verticalArrangement={{ spacedBy: 5 }}
+                modifiers={[
+                  weight(1),
+                  defaultMinSize({ minHeight: 56 }),
+                  roundedClip(11),
+                  semantics({
+                    contentDescription:
+                      DAY_NAMES[key] + ", " + iso + (planned ? ", training" : ", rest"),
+                  }),
+                  selectable(current, () => set(iso)),
+                  background(current ? c.primary : planned ? c.primaryContainer : c.background),
+                  padding(0, 8, 0, 8),
+                ]}
+              >
+                <Text color={ink} style={{ fontSize: 12 }}>
+                  {DAY_NAMES[key].slice(0, 2)}
+                </Text>
+                <Text color={ink} style={{ fontSize: 17, fontWeight: "600" }}>
+                  {Number(iso.slice(-2))}
+                </Text>
+              </Column>
+            );
+          })}
+        </Line>
+        <Info>
+          {workoutDate(+selected)} · {selected.getFullYear()}
+        </Info>
       </Card>
       <Card>
-        <Title>
-          {title} · {day}
-        </Title>
+        <Title>StrongLifts 5×5</Title>
+        <Info>Pick weekly training days. Workout A and B alternate when you finish a session.</Info>
+        <DayPicker
+          days={state.fivefoldDays ?? []}
+          change={(days) =>
+            save((d) => {
+              d.fivefoldDays = WEEK.filter((key) => days.includes(key));
+            })
+          }
+        />
+      </Card>
+      <Card>
+        <Title>Custom sessions</Title>
         <Row>
-          <Button active={weekly} onPress={() => repeat(true)}>
+          <Button grow selected={weekly} onPress={() => repeat(true)}>
             Every {title}
           </Button>
-          <Button active={!weekly} onPress={() => repeat(false)}>
+          <Button grow selected={!weekly} onPress={() => repeat(false)}>
             This date only
           </Button>
         </Row>
-        {sessions.map((s, i) => (
-          <Button key={i} danger onPress={() => update(sessions.filter((_, j) => i !== j))}>
-            Remove {s.start} {state.routines.find((r) => r.id === s.routineId)?.name} {s.label}
-          </Button>
-        ))}
-        <Row>
-          <Button onPress={() => update([])}>Rest day</Button>
-          {!weekly ? (
+        {state.dayPlan[day] ? (
+          <Info>
+            {state.dayPlan[day].rest ? "Rest day" : "Custom schedule"} on {day}.{" "}
+            {weekly ? "Weekly changes won’t affect this date." : ""}
+          </Info>
+        ) : null}
+        {sessions.map((s, i) => {
+          const text = [s.start, state.routines.find((r) => r.id === s.routineId)?.name, s.label]
+            .filter(Boolean)
+            .join(" · ");
+
+          return (
+            <Inline key={i}>
+              <Column modifiers={[weight(1)]}>
+                <Info>{text}</Info>
+              </Column>
+              <Button
+                plain
+                danger
+                label={"Remove " + text}
+                onPress={() => update(sessions.filter((_, j) => i !== j))}
+              >
+                Remove
+              </Button>
+            </Inline>
+          );
+        })}
+        {!weekly ? (
+          <Row>
             <Button
+              disabled={state.dayPlan[day]?.rest}
               onPress={() =>
                 save((d) => {
-                  delete d.dayPlan[day];
+                  d.dayPlan[day] = { rest: true };
                 })
               }
             >
-              Reset to weekly plan
+              Rest day
             </Button>
-          ) : null}
-        </Row>
-        <Input label="Start time (HH:MM, optional)" value={time} set={start} />
-        <Input label="Session label" value={label} set={name} />
-        {state.routines.map((r) => (
-          <Button
-            key={r.id}
-            disabled={!!time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)}
-            onPress={() =>
-              update([
-                ...sessions,
-                { routineId: r.id, start: time || undefined, label: label || undefined },
-              ])
-            }
-          >
-            Schedule {r.name}
-          </Button>
-        ))}
+            {state.dayPlan[day] ? (
+              <Button
+                plain
+                onPress={() =>
+                  save((d) => {
+                    delete d.dayPlan[day];
+                  })
+                }
+              >
+                Reset to weekly plan
+              </Button>
+            ) : null}
+          </Row>
+        ) : null}
+        {custom.length ? (
+          <>
+            <Button plain onPress={() => show(!options)}>
+              {options ? "Hide time and label" : "Add time or label"}
+            </Button>
+            {options ? (
+              <>
+                <Input
+                  label="Start time (HH:MM, optional)"
+                  placeholder="07:30"
+                  maxLength={5}
+                  value={time}
+                  set={start}
+                />
+                {!validTime ? <Info>Enter a time like 07:30 or 18:00.</Info> : null}
+                <Input label="Session label" maxLength={80} value={label} set={name} />
+              </>
+            ) : null}
+            {custom.map((r) => (
+              <Button
+                icon="add"
+                key={r.id}
+                disabled={options && !validTime}
+                onPress={() =>
+                  update([
+                    ...sessions,
+                    {
+                      routineId: r.id,
+                      start: options && time ? time : undefined,
+                      label: options && label.trim() ? label.trim() : undefined,
+                    },
+                  ])
+                }
+              >
+                Schedule {r.name}
+              </Button>
+            ))}
+          </>
+        ) : (
+          <Info>Create a routine to add more sessions.</Info>
+        )}
+        <Button icon="add" primary={!custom.length} onPress={() => go("new")}>
+          New routine
+        </Button>
       </Card>
     </>
   );
@@ -104,8 +241,10 @@ export function Calendar({ state, save, date }: ScreenProps & DateProps) {
 
 export function Body({ state, save, fail }: ScreenProps) {
   const last = state.bodyweight.at(-1)?.w ?? (state.unit === "kg" ? 70 : 155);
-  const [w, set] = useState(String(last));
-  const [goal, target] = useState(state.targetW === null ? "" : String(state.targetW));
+  const [draft, set] = useState<string | null>(null);
+  const [goalDraft, target] = useState<string | null>(null);
+  const w = draft ?? String(last);
+  const goal = goalDraft ?? (state.targetW === null ? "" : String(state.targetW));
   const [message, show] = useState("");
   const fields = ["arm", "chest", "waist", "hips", "thigh"] as const;
   const [values, measure] = useState({ arm: "", chest: "", waist: "", hips: "", thigh: "" });
@@ -127,10 +266,21 @@ export function Body({ state, save, fail }: ScreenProps) {
           ))}
         </Row>
         <Button
-          active
+          primary
           onPress={() =>
             save((d) => {
-              d.bodyweight.push({ d: todayISO(), w: numeric(w, 1), t: Date.now() });
+              const day = todayISO();
+              const entry = { d: day, w: numeric(w, 1), t: Date.now() };
+              const existing = d.bodyweight.findLastIndex((item) => item.d === day);
+
+              if (existing < 0) {
+                d.bodyweight.push(entry);
+                d.bodyweight.sort((a, b) => a.d.localeCompare(b.d));
+              } else {
+                d.bodyweight[existing] = entry;
+              }
+
+              set(null);
               show("Weight saved");
             })
           }
@@ -143,6 +293,7 @@ export function Body({ state, save, fail }: ScreenProps) {
           onPress={() =>
             save((d) => {
               d.targetW = goal ? numeric(goal, 1) : null;
+              target(null);
             })
           }
         >
@@ -155,11 +306,11 @@ export function Body({ state, save, fail }: ScreenProps) {
           .slice(-14)
           .toReversed()
           .map((entry, i) => (
-            <View key={i} testID={i === 0 ? "latest-weight" : undefined}>
+            <Column key={i} modifiers={i === 0 ? [testID("latest-weight")] : []}>
               <Info>
                 {entry.w} {state.unit} · {entry.d}
               </Info>
-            </View>
+            </Column>
           ))}
       </Card>
       <HealthImport save={save} fail={fail} />
@@ -261,12 +412,12 @@ export function Recovery({ state, fail }: ScreenProps) {
       <Info>
         {demo ? "Example data. The demo has no Garmin connection." : "Last four weeks · Garmin"}
       </Info>
-      <View accessibilityLabel="Choose a day">
+      <Column modifiers={[semantics({ contentDescription: "Choose a day" })]}>
         <Row>
           {days.map((day) => (
             <Button
               key={day.date}
-              active={day.date === selected}
+              selected={day.date === selected}
               label={
                 day.date +
                 " · " +
@@ -283,7 +434,7 @@ export function Recovery({ state, fail }: ScreenProps) {
             </Button>
           ))}
         </Row>
-      </View>
+      </Column>
       <Title>{selected}</Title>
       <Info>
         {current.workouts.length

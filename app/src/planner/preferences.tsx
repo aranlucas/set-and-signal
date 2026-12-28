@@ -1,3 +1,4 @@
+import { RNHostView } from "@expo/ui";
 import { useState } from "react";
 import { View } from "react-native";
 import { uid } from "@/shared/lib/format";
@@ -35,7 +36,7 @@ function weights(raw: string) {
   ].toSorted((a, b) => a - b);
 }
 
-export function GymPicker({ state, save }: ScreenProps) {
+export function GymPicker({ state, save }: Pick<ScreenProps, "state" | "save">) {
   if (!state.gyms?.length) {
     return null;
   }
@@ -43,7 +44,7 @@ export function GymPicker({ state, save }: ScreenProps) {
   return (
     <Row>
       <Button
-        active={!state.gymId}
+        selected={!state.gymId}
         onPress={() =>
           save((d) => {
             delete d.gymId;
@@ -55,7 +56,7 @@ export function GymPicker({ state, save }: ScreenProps) {
       {state.gyms.map((g) => (
         <Button
           key={g.id}
-          active={g.id === state.gymId}
+          selected={g.id === state.gymId}
           onPress={() =>
             save((d) => {
               d.gymId = g.id;
@@ -140,7 +141,7 @@ export function Gyms(props: ScreenProps) {
         {SESSION_EQUIPMENT.map((eq) => (
           <Button
             key={eq}
-            active={gym.equipment.includes(eq)}
+            selected={gym.equipment.includes(eq)}
             onPress={() => edit({ ...gym, equipment: toggle(gym.equipment, eq) })}
           >
             {eq}
@@ -160,7 +161,7 @@ export function Gyms(props: ScreenProps) {
       ))}
       <Button onPress={() => pick(true)}>Add machine stack</Button>
       <Button
-        active
+        primary
         disabled={!gym.name.trim()}
         onPress={() =>
           save((d) => {
@@ -202,7 +203,7 @@ export function Modules({ state, save }: ScreenProps) {
         ].map(([id, name]) => (
           <Button
             key={id}
-            active={!state.hidden?.includes(id)}
+            selected={!state.hidden?.includes(id)}
             onPress={() =>
               save((d) => {
                 d.hidden = toggle(d.hidden ?? [], id);
@@ -259,7 +260,7 @@ export function Lifts({ state, save }: ScreenProps) {
           .map((i) => (
             <Button
               key={i}
-              active={i === id}
+              selected={i === id}
               onPress={() =>
                 save((d) => {
                   d.chart = { ...chart, id: i };
@@ -308,21 +309,23 @@ export function Lifts({ state, save }: ScreenProps) {
             {last.d} · {fmt(values.at(-1) ?? 0)} {state.unit}
             {chart.metric === "max" ? range(last.w, last.r) : ""}
           </Info>
-          <View style={{ height: 110, flexDirection: "row", alignItems: "flex-end", gap: 3 }}>
-            {values.map((n, i) => (
-              <View
-                key={i}
-                accessible
-                accessibilityLabel={points[i].d + " · " + fmt(n)}
-                style={{
-                  flex: 1,
-                  backgroundColor: c.accent,
-                  borderRadius: 3,
-                  height: (100 * n) / Math.max(1, ...values),
-                }}
-              />
-            ))}
-          </View>
+          <RNHostView matchContents={{ vertical: true }}>
+            <View style={{ height: 110, flexDirection: "row", alignItems: "flex-end", gap: 3 }}>
+              {values.map((n, i) => (
+                <View
+                  key={i}
+                  accessible
+                  accessibilityLabel={points[i].d + " · " + fmt(n)}
+                  style={{
+                    flex: 1,
+                    backgroundColor: c.primary,
+                    borderRadius: 3,
+                    height: (100 * n) / Math.max(1, ...values),
+                  }}
+                />
+              ))}
+            </View>
+          </RNHostView>
           <Info>
             {points[0].d} – {last.d}
           </Info>

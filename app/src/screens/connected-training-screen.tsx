@@ -339,6 +339,11 @@ export function ConnectedTrainingScreen() {
           updateSet={updateSet}
         />
       ) : null}
+      {!draft ? (
+        <Panel>
+          <CloudAccountPanel compact />
+        </Panel>
+      ) : null}
       {data ? null : (
         <Panel>
           <Heading>Training is paused</Heading>
@@ -510,15 +515,11 @@ function CloudWorkoutPlan({ data, begin, busy, setPrepared, setError }: CloudWor
 
   return (
     <>
-      <Panel>
-        <Heading>Plan once. Choose where to train.</Heading>
-        <Caption>Your synced routines are available offline.</Caption>
-      </Panel>
       {!data.routines.length ? (
         <Panel>
           <Caption>
-            No routines have synced yet. Create a routine in Plan or import your 5×5 plan in Account
-            & Garmin.
+            No routines have synced yet. Create one in Plan or import this device’s workout history
+            from Manage account.
           </Caption>
         </Panel>
       ) : null}

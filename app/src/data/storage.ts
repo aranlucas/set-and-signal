@@ -150,6 +150,7 @@ export function createStorage(
         !state.active &&
         persistedState &&
         (state.plans !== persistedState.plans ||
+          state.next !== persistedState.next ||
           state.settings.bar !== persistedState.settings.bar ||
           state.settings.autoProgress !== persistedState.settings.autoProgress ||
           state.settings.autoDeload !== persistedState.settings.autoDeload ||

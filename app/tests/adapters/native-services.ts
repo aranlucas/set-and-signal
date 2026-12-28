@@ -61,6 +61,10 @@ export const BackHandler = eventEmitter();
 
 export const AppState = eventEmitter();
 
+export function useColorScheme() {
+  return "light";
+}
+
 export function useWindowDimensions() {
   return windowDimensions;
 }

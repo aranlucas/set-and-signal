@@ -32,7 +32,7 @@ type MCPExConfig struct {
 	Fivefold   *FivefoldPolicyState `json:"fivefold,omitempty"`
 	ID         string               `json:"id" jsonschema:"exercise catalog id" validate:"required,max=200"`
 	Sets       *float64             `json:"sets,omitzero" jsonschema:"number of working sets" validate:"omitempty,gte=1,lte=12"`
-	Mode       *string              `json:"mode,omitempty" jsonschema:"exercise mode: reps or time" validate:"omitempty,oneof=reps time"`
+	Mode       *string              `json:"mode,omitempty" jsonschema:"exercise mode: reps, time or cardio" validate:"omitempty,oneof=reps time cardio"`
 	Reps       *float64             `json:"reps,omitzero" jsonschema:"target repetitions per set" validate:"omitempty,gte=1,lte=500"`
 	Weight     *float64             `json:"weight,omitzero" jsonschema:"target weight in the profile unit" validate:"omitempty,gte=0,lte=1000"`
 	Sec        *float64             `json:"sec,omitzero" jsonschema:"target seconds for a timed set" validate:"omitempty,gte=1,lte=7200"`
@@ -188,6 +188,11 @@ type MCPTodaySession struct {
 	Routine   *MCPRoutine `json:"routine,omitempty"`
 }
 
+type MCPFivefoldDay struct {
+	Kind      string `json:"kind" jsonschema:"A or B. The completed workout on this date or the current rotation if still pending."`
+	Completed bool   `json:"completed"`
+}
+
 type MCPTodayResult struct {
 	Iso       string            `json:"iso"`
 	Weekday   string            `json:"weekday"`
@@ -195,6 +200,7 @@ type MCPTodayResult struct {
 	Override  bool              `json:"override"`
 	Sessions  []MCPTodaySession `json:"sessions"`
 	WeekSlots []MCPDaySession   `json:"weekSlots,omitempty"`
+	Fivefold  *MCPFivefoldDay   `json:"fivefold,omitempty" jsonschema:"Built-in 5×5 day. Session details are included when the routine is synced."`
 }
 
 type MCPSearchExercisesOutput struct {
@@ -202,7 +208,11 @@ type MCPSearchExercisesOutput struct {
 }
 
 type MCPRoutinesOutput struct {
-	Routines []MCPRoutine `json:"routines"`
+	Routines     []MCPRoutine `json:"routines"`
+	Unit         string       `json:"unit"`
+	Week         WeekSchedule `json:"week" jsonschema:"Custom weekly sessions. Preserve these slots when applying a combined schedule."`
+	FivefoldDays []int        `json:"fivefoldDays,omitempty" jsonschema:"Separate weekly 5×5 training days. Sunday is 0."`
+	FivefoldNext string       `json:"fivefoldNext,omitempty" jsonschema:"Current A or B rotation. Only completed 5×5 workouts advance the rotation."`
 }
 
 type MCPSetProgramOutput struct {
@@ -409,6 +419,7 @@ type MCPDayPrescription struct {
 	Unit     string                   `json:"unit"`
 	Rest     bool                     `json:"rest"`
 	Sessions []MCPSessionPrescription `json:"sessions"`
+	Fivefold *MCPFivefoldDay          `json:"fivefold,omitempty"`
 }
 
 type MCPProgramState struct {

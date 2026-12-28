@@ -26,7 +26,7 @@ import {
   type GarminRecordingPreview,
 } from "@set-and-signal/training/garmin-recording";
 import { useSyncExternalStore } from "react";
-import { ConvexClient, type ConvexClientOptions } from "convex/browser";
+import type { ConvexClient, ConvexClientOptions } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { z } from "zod";
 import { canonical, splitState } from "@set-and-signal/training/state";
@@ -45,6 +45,7 @@ import {
   cloudProfile,
   importPhoneHistory,
   pendingBatches,
+  pendingCount,
   receiveCloudRecords,
   setCloudIdentity,
   stageWorkout,
@@ -317,15 +318,22 @@ async function connect(options: ConvexClientOptions = {}): Promise<void> {
   stop?.();
   await client?.close();
 
+  // Guests never need the realtime client. Signed-in users can load it while
+  // the server issues the token for this account.
+  const [tokenResponse, convex] = await Promise.all([
+    cloudApi("/api/convex/token"),
+    import("convex/browser"),
+  ]);
+
   const credentials = z
     .object({ token: z.string(), url: z.string(), userId: z.literal(current.user.id) })
-    .parse(await cloudApi("/api/convex/token"));
+    .parse(tokenResponse);
 
   if (generation !== started) {
     return;
   }
 
-  client = new ConvexClient(credentials.url, options);
+  client = new convex.ConvexClient(credentials.url, options);
   client.setAuth(
     async () => z.object({ token: z.string() }).parse(await cloudApi("/api/convex/token")).token,
   );
@@ -343,12 +351,12 @@ async function connect(options: ConvexClientOptions = {}): Promise<void> {
       const profile = cloudProfile(cloudDatabase(), current.user.id);
       setCloudIdentity(cloudDatabase(), current.user.id, profile.unit === "kg" ? "kg" : "lb");
       applyHostedFivefold(profile);
-      publish({
-        profile,
-        phase: "saved",
-        pending: pendingBatches(cloudDatabase(), current.user.id).length,
-      });
-      void synchronize().catch(reportFailure);
+      const pending = pendingCount(cloudDatabase(), current.user.id);
+      publish({ profile, phase: pending ? "saving" : "saved", pending, error: "" });
+
+      if (pending) {
+        void synchronize().catch(reportFailure);
+      }
     },
     reportFailure,
   );
@@ -410,12 +418,19 @@ export function synchronize(): Promise<void> {
 
   const activeClient = client;
 
-  if (!current || !activeClient) {
+  // A local set tap changes no cloud records. Avoid parsing the account's
+  // entire history and publishing a new profile for each rep adjustment.
+  if (!current || !activeClient || !pendingCount(cloudDatabase(), current.user.id)) {
     return Promise.resolve();
   }
 
   const pending = (async () => {
-    for (const batch of pendingBatches(cloudDatabase(), current.user.id)) {
+    // Edits can arrive while a mutation is in flight. Re-read the queue
+    // after each acknowledgement, without decoding every pending edit.
+    const db = cloudDatabase();
+    const next = () => pendingBatches(db, current.user.id, 1).at(0);
+
+    for (let batch = next(); batch; batch = next()) {
       if (generation !== started) {
         return;
       }
@@ -423,7 +438,7 @@ export function synchronize(): Promise<void> {
       publish({
         phase: "saving",
         error: "",
-        pending: pendingBatches(cloudDatabase(), current.user.id).length,
+        pending: pendingCount(cloudDatabase(), current.user.id),
       });
       // Each batch uses the preceding batch's expected values.
       /* oxlint-disable eslint/no-await-in-loop -- Finish this revision before advancing. */
@@ -449,6 +464,8 @@ export function synchronize(): Promise<void> {
           // react-doctor-disable-next-line react-doctor/async-await-in-loop
           await cloudApi("/api/workout/finalize", {
             method: "POST",
+            // A different tab may have switched the session cookie since commit.
+            headers: "cookie" in current ? { "X-Workout-Owner": current.user.id } : undefined,
             body: JSON.stringify({ id: change.key.slice(9) }),
           });
           /* oxlint-enable eslint/no-await-in-loop */
@@ -459,7 +476,7 @@ export function synchronize(): Promise<void> {
         return;
       }
 
-      acknowledgeBatch(cloudDatabase(), current.user.id, batch.seq);
+      acknowledgeBatch(db, current.user.id, batch.seq);
     }
 
     if (generation !== started) {
@@ -468,7 +485,7 @@ export function synchronize(): Promise<void> {
 
     publish({
       phase: "saved",
-      pending: pendingBatches(cloudDatabase(), current.user.id).length,
+      pending: pendingCount(cloudDatabase(), current.user.id),
       profile: cloudProfile(cloudDatabase(), current.user.id),
     });
   })()
@@ -512,7 +529,7 @@ export async function importDeviceHistory(): Promise<void> {
     getSnapshot().state,
   );
   publish({
-    pending: pendingBatches(cloudDatabase(), current.user.id).length,
+    pending: pendingCount(cloudDatabase(), current.user.id),
     profile: cloudProfile(cloudDatabase(), current.user.id),
   });
   await synchronize();
@@ -530,7 +547,7 @@ export function saveRecordedWorkout(workout: RecordedWorkout): Promise<void> {
     cloudDatabase().runSync("DELETE FROM cloud_drafts WHERE uid=?", current.user.id);
   });
   publish({
-    pending: pendingBatches(cloudDatabase(), current.user.id).length,
+    pending: pendingCount(cloudDatabase(), current.user.id),
     profile: cloudProfile(cloudDatabase(), current.user.id),
   });
   // A failed network write leaves the committed local record and outbox intact.
@@ -636,15 +653,17 @@ function applyHostedFivefold(profile: HostedDocument): void {
   }, "cloud");
 }
 
-export function hasPlannerDraft() {
-  const owner = session?.user.id ?? "";
-
+export function localPlannerData(owner: string) {
   const row = cloudDatabase().getFirstSync<ValueRow>(
     "SELECT value FROM planner_local WHERE owner=?",
     owner,
   );
 
-  const raw = row?.value ?? legacyProfile(owner);
+  return row?.value ?? legacyProfile(owner);
+}
+
+export function hasPlannerDraft() {
+  const raw = localPlannerData(session?.user.id ?? "");
 
   if (!raw) {
     return false;
@@ -760,7 +779,7 @@ export async function acceptGarminRecording(
   );
   publish({
     profile: cloudProfile(cloudDatabase(), current.user.id),
-    pending: pendingBatches(cloudDatabase(), current.user.id).length,
+    pending: pendingCount(cloudDatabase(), current.user.id),
   });
   await synchronize();
 }
@@ -820,9 +839,26 @@ export function unlinkWatchRecording(workoutId: string, activityId: string): voi
   db.withTransactionSync(() => stageWorkout(db, uid, record, canonical(next)));
   publish({
     profile: cloudProfile(db, session.user.id),
-    pending: pendingBatches(db, session.user.id).length,
+    pending: pendingCount(db, session.user.id),
   });
   void synchronize().catch(reportFailure);
+}
+
+function assertPlannerOwner(owner: string) {
+  if (owner !== (session?.user.id ?? "") || owner !== (snapshot.user?.id ?? "")) {
+    throw new Error("Account changed. Reopen your plan.");
+  }
+}
+
+// A set tap or note edit only changes this device's in-progress session.
+// Do not rebuild the cloud profile or queue a sync for these local updates.
+export function saveLocalPlannerData(owner: string, value: string) {
+  assertPlannerOwner(owner);
+  cloudDatabase().runSync(
+    "INSERT INTO planner_local(owner,value) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET value=excluded.value",
+    owner,
+    value,
+  );
 }
 
 // The planner edits the same versioned records as the phone recorder. Never
@@ -836,9 +872,7 @@ export function savePlannerEdit(
 ) {
   const db = cloudDatabase();
 
-  if (owner !== (session?.user.id ?? "") || owner !== (snapshot.user?.id ?? "")) {
-    throw new Error("Account changed. Reopen your plan.");
-  }
+  assertPlannerOwner(owner);
 
   if (owner && source && source !== JSON.stringify(snapshot.profile)) {
     throw new Error("Your profile changed. Reopen your plan before saving.");
@@ -869,15 +903,11 @@ export function savePlannerEdit(
       queueCloudChanges(db, uid, changes);
     }
 
-    db.runSync(
-      "INSERT INTO planner_local(owner,value) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET value=excluded.value",
-      owner,
-      draft,
-    );
+    saveLocalPlannerData(owner, draft);
   });
 
   if (uid) {
-    publish({ pending: pendingBatches(db, uid).length, profile: cloudProfile(db, uid) });
+    publish({ pending: pendingCount(db, uid), profile: cloudProfile(db, uid) });
     void synchronize().catch(reportFailure);
   }
 }

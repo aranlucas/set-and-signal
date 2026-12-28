@@ -58,6 +58,34 @@ func TestDecodeTrainingDataDocumentBoundary(t *testing.T) {
 	}
 }
 
+func TestFinalizeFirstWorkoutPreservesAbsentRecords(t *testing.T) {
+	st, repo := openTrainingRepositoryTest(t)
+	raw := jsontext.Value(`{"fivefoldDays":[1,3,5],"workouts":[{"id":"first","d":"2026-12-28","routineId":"fivefold-A","entries":[{"id":"0043","sets":[{"w":45,"r":5,"done":true}]}],"progressionApplied":["0043"]}]}`)
+	if err := st.WriteState("u1", raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.FinalizeWorkout("u1", "first"); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := st.ReadState("u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := decodeDocument(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"routines", "unit", "customEx", "dayPlan", "week", "bodyweight"} {
+		if _, written := doc[field]; written {
+			t.Errorf("created unrelated record %q in %s", field, stored)
+		}
+	}
+	view, err := repo.Load("u1")
+	if err != nil || view.Unit != "lb" || view.ExWeights["0043"].W != 45 || !slices.Equal(view.FivefoldDays, []int{1, 3, 5}) {
+		t.Fatalf("read after finalize: %#v, %v", view, err)
+	}
+}
+
 func TestTrainingDataRepositoryMutationPreservesUnknownFields(t *testing.T) {
 	st, repo := openTrainingRepositoryTest(t)
 	if err := st.WriteState("u1", jsontext.Value(`{"unit":"lb","targetW":80,"fivefoldNext":"B","futureInteger":9007199254740993,"settings":{"theme":"dark"},"future":[1,{"x":2}],"routines":[]}`)); err != nil {

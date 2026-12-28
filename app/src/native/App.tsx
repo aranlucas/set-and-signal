@@ -1,6 +1,7 @@
-/* oxlint-disable shadcn/no-inline-styles -- React Native uses dynamic theme colors. */
+import { Host } from "@expo/ui";
+import { useLayoutEffect } from "react";
 import "./viewport.css";
-import { View, Text, useColorScheme } from "react-native";
+import { useColorScheme } from "react-native";
 import { Application } from "../shell/app-shell";
 import { useAppState } from "../data/store";
 import { Palette, palette } from "./controls";
@@ -8,28 +9,23 @@ import { Palette, palette } from "./controls";
 export default function TrainingApp() {
   const theme = useAppState((state) => state.settings.theme);
   const system = useColorScheme();
-  const colors = palette(theme === "system" ? (system ?? "light") : theme);
+  const mode = theme === "system" ? (system ?? "light") : theme;
+  const colors = palette(mode);
+  useLayoutEffect(() => {
+    document.documentElement.style.colorScheme = mode;
+    document.body.style.backgroundColor = colors.background;
+    // Expo UI mounts sheets under body, outside the themed Host.
+    document.body.style.setProperty("--expo-ui-foreground", colors.onSurface);
+    document.body.style.setProperty("--expo-ui-primary-500", colors.primary);
+    document.body.style.setProperty("--expo-ui-gray-300", colors.outline);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", colors.background);
+  }, [colors, mode]);
 
   return (
     <Palette.Provider value={colors}>
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <Text
-          accessibilityRole="header"
-          style={{
-            width: "100%",
-            maxWidth: 640,
-            alignSelf: "center",
-            paddingHorizontal: 16,
-            paddingTop: 14,
-            fontWeight: "600",
-            fontSize: 14,
-            color: colors.onSurface,
-          }}
-        >
-          Set &amp; Signal
-        </Text>
+      <Host colorScheme={mode} seedColor={colors.primary} ignoreSafeArea="all">
         <Application />
-      </View>
+      </Host>
     </Palette.Provider>
   );
 }
