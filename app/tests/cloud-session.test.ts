@@ -50,7 +50,7 @@ it("refreshes at shared Auth with the selected resource before contacting the AP
 
   const [url, options] = requests.mock.calls[0] ?? [];
   expect(z.instanceof(URL).parse(url).href).toBe(
-    "https://auth.aranlucas.workers.dev/api/auth/oauth2/token",
+    "https://auth.lucasarango.space/api/auth/oauth2/token",
   );
   expect(Object.fromEntries(new URLSearchParams(z.string().parse(options?.body)))).toEqual({
     grant_type: "refresh_token",

@@ -459,7 +459,7 @@ func TestMCPBearerChallenges(t *testing.T) {
 	e := newTestEnv(t)
 	sign := func(scope, audience string, expires time.Time) string {
 		t.Helper()
-		claims := jwt.MapClaims{"sub": "sub1", "iss": "https://auth.aranlucas.workers.dev/api/auth", "aud": audience, "scope": scope}
+		claims := jwt.MapClaims{"sub": "sub1", "iss": "https://auth.lucasarango.space/api/auth", "aud": audience, "scope": scope}
 		if !expires.IsZero() {
 			claims["exp"] = expires.Unix()
 		}
@@ -535,7 +535,7 @@ func TestOAuthMetadata(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(prm.AuthorizationServers, []string{"https://auth.aranlucas.workers.dev/api/auth"}) || !slices.Equal(prm.ScopesSupported, []string{"workset"}) {
+		if !slices.Equal(prm.AuthorizationServers, []string{"https://auth.lucasarango.space/api/auth"}) || !slices.Equal(prm.ScopesSupported, []string{"workset"}) {
 			t.Errorf("%s: authorization servers = %v, scopes = %v", path, prm.AuthorizationServers, prm.ScopesSupported)
 		}
 	}

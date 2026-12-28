@@ -53,7 +53,7 @@ func TestShared(t *testing.T) {
 	}{
 		{"valid", "scope", "openid workset"},
 		{"wrong audience", "aud", "other"},
-		{"issuer", "iss", "https://auth.aranlucas.workers.dev/api/auth/"},
+		{"issuer", "iss", "https://auth.lucasarango.space/api/auth/"},
 		{"RS384", "", nil},
 		{"expired", "exp", 1},
 		{"missing expiry", "exp", nil},
@@ -63,7 +63,7 @@ func TestShared(t *testing.T) {
 		{"disabled", "", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			claims := jwt.MapClaims{"iss": "https://auth.aranlucas.workers.dev/api/auth", "aud": "https://example.org/mcp", "exp": time.Now().Add(time.Minute).Unix(), "scope": "workset", "sub": "subject"}
+			claims := jwt.MapClaims{"iss": "https://auth.lucasarango.space/api/auth", "aud": "https://example.org/mcp", "exp": time.Now().Add(time.Minute).Unix(), "scope": "workset", "sub": "subject"}
 			if tc.field != "" {
 				claims[tc.field] = tc.value
 			}
@@ -138,7 +138,7 @@ func browserProvider(t *testing.T) *httptest.Server {
 			nonce = "other"
 		}
 		method := jwt.SigningMethodRS256
-		issuer := "https://auth.aranlucas.workers.dev/api/auth"
+		issuer := "https://auth.lucasarango.space/api/auth"
 		switch r.FormValue("code") {
 		case "issuer":
 			issuer += "/"
