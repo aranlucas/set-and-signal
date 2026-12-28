@@ -1171,6 +1171,8 @@ export default {
   "workout.notes.save": "Save note",
   "workout.notes.title": "Notes",
   "workout.otherRoutines": "Other routines",
+  "workout.quickLog": "Quick log",
+  "workout.detailedView": "Detailed view",
   "workout.removeSet": "Remove set",
   "workout.rest.platesPerSide": "{{plates}} per side",
   "workout.rest.reps_zero": "{{count}} reps",

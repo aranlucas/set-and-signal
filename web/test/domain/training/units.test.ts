@@ -87,3 +87,13 @@ it("preserves legacy recorded numbers as source values and keeps shared config r
   expect(state.workouts[0]?.entries[0]?.sets[0]).toMatchObject({ r: 0, recordedWeight: 135 });
   expect(state.bodyweight[0]?.w).toBeCloseTo(81.6466266);
 });
+
+it("keeps an explicit plate-calculator opt-out across unit changes", () => {
+  const state = structuredClone(DEFAULT_APP_STATE);
+  state.unit = "kg";
+  state.plates = { on: false, bar: 20, avail: [10] };
+  changeProfileUnit(state, "lb");
+  expect(state.plates).toMatchObject({ on: false, bar: 45 });
+  changeProfileUnit(state, "kg");
+  expect(state.plates).toMatchObject({ on: false, bar: 20 });
+});

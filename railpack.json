@@ -10,7 +10,7 @@
       "inputs": [{ "step": "install" }],
       "commands": [
         { "src": ".", "dest": "." },
-        "pnpm install --frozen-lockfile --filter set-and-signal-web..."
+        "pnpm install --frozen-lockfile --filter set-and-signal-web... --filter fivefold..."
       ]
     },
     "build-frontend": {

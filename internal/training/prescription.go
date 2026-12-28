@@ -11,40 +11,19 @@ import (
 	"github.com/aranlucas/set-and-signal/internal/validation"
 )
 
-func cloneFloat(v *float64) *float64 {
-	if v == nil {
-		return nil
-	}
-	return new(*v)
-}
-
-func cloneString(v *string) *string {
-	if v == nil {
-		return nil
-	}
-	return new(*v)
-}
-
-func cloneBool(v *bool) *bool {
-	if v == nil {
-		return nil
-	}
-	return new(*v)
-}
-
 func cloneExConfig(cfg MCPExConfig) MCPExConfig {
 	return MCPExConfig{
-		Fivefold: cfg.Fivefold, ID: cfg.ID, Sets: cloneFloat(cfg.Sets), Mode: cloneString(cfg.Mode),
-		Reps: cloneFloat(cfg.Reps), Weight: cloneFloat(cfg.Weight), Sec: cloneFloat(cfg.Sec),
-		Min: cloneFloat(cfg.Min), Speed: cloneFloat(cfg.Speed), Bodyweight: cloneBool(cfg.Bodyweight),
-		Side: cloneBool(cfg.Side), Prog: cloneString(cfg.Prog), Inc: cloneFloat(cfg.Inc),
-		RepsMin: cloneFloat(cfg.RepsMin), RepsMax: cloneFloat(cfg.RepsMax), Sg: cloneString(cfg.Sg),
+		Fivefold: cfg.Fivefold, ID: cfg.ID, Sets: clonePtr(cfg.Sets), Mode: clonePtr(cfg.Mode),
+		Reps: clonePtr(cfg.Reps), Weight: clonePtr(cfg.Weight), Sec: clonePtr(cfg.Sec),
+		Min: clonePtr(cfg.Min), Speed: clonePtr(cfg.Speed), Bodyweight: clonePtr(cfg.Bodyweight),
+		Side: clonePtr(cfg.Side), Prog: clonePtr(cfg.Prog), Inc: clonePtr(cfg.Inc),
+		RepsMin: clonePtr(cfg.RepsMin), RepsMax: clonePtr(cfg.RepsMax), Sg: clonePtr(cfg.Sg),
 	}
 }
 
 func cloneRoutine(routine MCPRoutine) MCPRoutine {
 	out := MCPRoutine{
-		ID: routine.ID, Name: routine.Name, Emoji: routine.Emoji, Prog: cloneString(routine.Prog),
+		ID: routine.ID, Name: routine.Name, Emoji: routine.Emoji, Prog: clonePtr(routine.Prog),
 		Ex: make([]MCPExConfig, len(routine.Ex)), SessionPlan: cloneSessionPlan(routine.SessionPlan),
 	}
 	for i, cfg := range routine.Ex {
@@ -76,16 +55,16 @@ func applyProgressionToConfig(cfg MCPExConfig, prescription MCPProgression) MCPE
 	}
 	out := cloneExConfig(cfg)
 	if prescription.Weight != nil {
-		out.Weight = cloneFloat(prescription.Weight)
+		out.Weight = clonePtr(prescription.Weight)
 	}
 	if prescription.Reps != nil {
-		out.Reps = cloneFloat(prescription.Reps)
+		out.Reps = clonePtr(prescription.Reps)
 	}
 	if prescription.Sets != nil {
-		out.Sets = cloneFloat(prescription.Sets)
+		out.Sets = clonePtr(prescription.Sets)
 	}
 	if prescription.Sec != nil {
-		out.Sec = cloneFloat(prescription.Sec)
+		out.Sec = clonePtr(prescription.Sec)
 	}
 	return out
 }
@@ -109,7 +88,7 @@ func lastLoggedWorkingWeight(view TrainingData, exerciseID string) float64 {
 
 func fillConfigWeight(view TrainingData, cfg MCPExConfig, prescription MCPProgression) MCPExConfig {
 	out := applyProgressionToConfig(cfg, prescription)
-	if floatPointerValue(out.Weight) > 0 {
+	if Deref(out.Weight) > 0 {
 		return out
 	}
 	if last := lastLoggedWorkingWeight(view, cfg.ID); last > 0 {
@@ -177,14 +156,14 @@ func findRoutineExercise(data *TrainingData, routineID, exerciseID string) (int,
 // are left alone.
 func persistRoutineWorkingWeights(data *TrainingData, workout MCPWorkout) {
 	persistExWeightHints(data, workout)
-	routineID := stringPointerValue(workout.RoutineID)
+	routineID := Deref(workout.RoutineID)
 	for _, entry := range workout.Entries {
 		ri, ei, ok := findRoutineExercise(data, routineID, entry.ID)
 		if !ok {
 			continue
 		}
 		cfg := data.Routines[ri].Ex[ei]
-		if stringPointerValue(cfg.Prog) == "fivefold" || stringPointerValue(data.Routines[ri].Prog) == "fivefold" {
+		if isFivefoldPolicy(cfg, data.Routines[ri]) {
 			if slices.Contains(workout.ProgressionApplied, entry.ID) {
 				continue
 			}
@@ -201,11 +180,8 @@ func persistRoutineWorkingWeights(data *TrainingData, workout MCPWorkout) {
 				}
 			}
 			for r := range data.Routines {
-				if stringPointerValue(data.Routines[r].Prog) != "fivefold" {
-					continue
-				}
 				for e := range data.Routines[r].Ex {
-					if data.Routines[r].Ex[e].ID == entry.ID {
+					if data.Routines[r].Ex[e].ID == entry.ID && isFivefoldPolicy(data.Routines[r].Ex[e], data.Routines[r]) {
 						data.Routines[r].Ex[e].Weight = updated.Weight
 						data.Routines[r].Ex[e].Fivefold = updated.Fivefold
 					}
@@ -215,7 +191,7 @@ func persistRoutineWorkingWeights(data *TrainingData, workout MCPWorkout) {
 		}
 		prescription := NextProgression(*data, cfg, data.Routines[ri])
 		updated := fillConfigWeight(*data, cfg, prescription)
-		if floatPointerValue(updated.Weight) == 0 {
+		if Deref(updated.Weight) == 0 {
 			if last := sessionWorkingWeight(entry, progressionConfigFromMCP(cfg)); last > 0 {
 				updated.Weight = new(last)
 			}
@@ -234,9 +210,6 @@ func lastPerformance(view TrainingData, exerciseID string, fallback MCPExConfig)
 			hasDone := false
 			sets := make([]string, 0, len(working))
 			unit := view.Unit
-			if unit == "" {
-				unit = "lb"
-			}
 			for _, set := range working {
 				if !set.Done {
 					continue
@@ -284,53 +257,33 @@ func prescriptionDecision(kind string) string {
 	}
 }
 
-func nextTargetFrom(cfg MCPExConfig, prescription MCPProgression) MCPNextTarget {
-	filled := applyProgressionToConfig(cfg, prescription)
-	return MCPNextTarget{Sets: filled.Sets, Reps: filled.Reps, Weight: filled.Weight, Sec: filled.Sec}
-}
-
 // SessionPrescription is the coaching read: today's sessions, last working
 // sets, next target, and why. Warm-ups are excluded from the decision.
 func SessionPrescription(view TrainingData, iso string) MCPDayPrescription {
 	today := Day(view, iso)
 	unit := view.Unit
-	if unit == "" {
-		unit = "lb"
-	}
 	out := MCPDayPrescription{Iso: today.Iso, Unit: unit, Rest: today.Rest, Sessions: []MCPSessionPrescription{}}
-	if today.Rest || len(today.Sessions) == 0 {
-		return out
-	}
-	out.Sessions = make([]MCPSessionPrescription, 0, len(today.Sessions))
 	for _, session := range today.Sessions {
-		if session.Routine == nil {
-			continue
-		}
 		routine := *session.Routine
 		row := MCPSessionPrescription{
 			RoutineID:   session.RoutineID,
 			RoutineName: routine.Name,
 			Start:       session.Start,
 			Label:       session.Label,
-			Policy:      cloneString(routine.Prog),
+			Policy:      clonePtr(routine.Prog),
 			Exercises:   []MCPExercisePrescription{},
 		}
 		if row.Policy == nil {
 			row.Policy = new("linear")
 		}
-		row.Exercises = make([]MCPExercisePrescription, 0, len(routine.Ex))
 		for _, cfg := range routine.Ex {
 			prescription := NextProgression(view, cfg, routine)
 			reason := ""
 			if prescription.Reason != nil {
 				reason = *prescription.Reason
 			}
-			next := nextTargetFrom(cfg, prescription)
-			if floatPointerValue(next.Weight) == 0 {
-				if last := lastLoggedWorkingWeight(view, cfg.ID); last > 0 {
-					next.Weight = new(last)
-				}
-			}
+			filled := fillConfigWeight(view, cfg, prescription)
+			next := MCPNextTarget{Sets: filled.Sets, Reps: filled.Reps, Weight: filled.Weight, Sec: filled.Sec}
 			row.Exercises = append(row.Exercises, MCPExercisePrescription{
 				ID: cfg.ID, Name: mcpExerciseName(cfg.ID, view.CustomEx),
 				Last: lastPerformance(view, cfg.ID, cfg), Next: next,
@@ -426,25 +379,23 @@ func workoutVolumeOf(workout MCPWorkout) float64 {
 	return vol
 }
 
-func resolveLogDate(d, tz *string, now time.Time) (string, error) {
-	date := ""
-	if d != nil {
-		date = strings.TrimSpace(*d)
-	}
-	if date != "" && !ValidISODate(date) {
+// ResolveLogDate validates explicit calendar input before defaulting an omitted date.
+func ResolveLogDate(d, tz *string, now time.Time) (string, error) {
+	if d != nil && *d != "" && !ValidISODate(*d) {
 		return "", errors.New("date must be YYYY-MM-DD")
 	}
+	return DateOrToday(d, tz, now)
+}
+
+// DateOrToday leaves explicit values intact for callers with field-specific validation.
+func DateOrToday(d, tz *string, now time.Time) (string, error) {
 	if tz != nil && strings.TrimSpace(*tz) == "" {
 		return "", errors.New("timezone must not be empty")
 	}
-	if date == "" {
-		zone := ""
-		if tz != nil {
-			zone = *tz
-		}
-		date = TodayISO(zone, now)
+	if date := Deref(d); date != "" {
+		return date, nil
 	}
-	return date, nil
+	return TodayISO(Deref(tz), now), nil
 }
 
 func LogExerciseSets(data *TrainingData, input MCPLogExerciseSetsInput, now time.Time) (MCPWorkout, MCPProgression, error) {
@@ -455,7 +406,8 @@ func LogExerciseSets(data *TrainingData, input MCPLogExerciseSetsInput, now time
 	if len(input.Sets) == 0 {
 		return MCPWorkout{}, MCPProgression{}, errors.New("at least one working set is required")
 	}
-	date, err := resolveLogDate(input.D, input.Tz, now)
+	day := strings.TrimSpace(Deref(input.D))
+	date, err := ResolveLogDate(&day, input.Tz, now)
 	if err != nil {
 		return MCPWorkout{}, MCPProgression{}, err
 	}
@@ -492,7 +444,7 @@ func LogExerciseSets(data *TrainingData, input MCPLogExerciseSetsInput, now time
 			done = *set.Done
 		}
 		// The web app requires a weight on every reps set; a bodyweight set carries 0.
-		loggedSet := MCPLoggedSet{Done: done, W: new(floatPointerValue(set.W)), R: new(set.R)}
+		loggedSet := MCPLoggedSet{Done: done, W: new(Deref(set.W)), R: new(set.R)}
 		logged = append(logged, loggedSet)
 	}
 	if cfg.Sets == nil {
@@ -501,10 +453,10 @@ func LogExerciseSets(data *TrainingData, input MCPLogExerciseSetsInput, now time
 	if cfg.Reps == nil && len(logged) > 0 {
 		cfg.Reps = new(input.Sets[0].R)
 	}
-	if floatPointerValue(cfg.Weight) == 0 {
+	if Deref(cfg.Weight) == 0 {
 		for _, set := range logged {
 			if set.Done && set.W != nil && *set.W > 0 {
-				cfg.Weight = cloneFloat(set.W)
+				cfg.Weight = clonePtr(set.W)
 				break
 			}
 		}
@@ -531,28 +483,16 @@ func LogExerciseSets(data *TrainingData, input MCPLogExerciseSetsInput, now time
 			workout.RoutineID = new(routineID)
 		}
 	}
-	replaced := false
-	for i := range workout.Entries {
-		if workout.Entries[i].ID == exerciseID {
-			workout.Entries[i] = entry
-			replaced = true
-			break
-		}
-	}
-	if !replaced {
+	if i := slices.IndexFunc(workout.Entries, func(e MCPWorkoutEntry) bool { return e.ID == exerciseID }); i >= 0 {
+		workout.Entries[i] = entry
+	} else {
 		workout.Entries = append(workout.Entries, entry)
 	}
 	workout.End = now.UnixMilli()
 	workout.Vol = workoutVolumeOf(workout)
-	replacedStored := false
-	for i := range data.Workouts {
-		if data.Workouts[i].ID == workout.ID {
-			data.Workouts[i] = workout
-			replacedStored = true
-			break
-		}
-	}
-	if !replacedStored {
+	if i := slices.IndexFunc(data.Workouts, func(w MCPWorkout) bool { return w.ID == workout.ID }); i >= 0 {
+		data.Workouts[i] = workout
+	} else {
 		data.Workouts = insertByDate(data.Workouts, workout)
 	}
 	persistRoutineWorkingWeights(data, workout)
@@ -565,7 +505,7 @@ func findSameDayWorkout(workouts []MCPWorkout, date, routineID string) (MCPWorko
 		if workout.D != date {
 			continue
 		}
-		if stringPointerValue(workout.RoutineID) == routineID {
+		if Deref(workout.RoutineID) == routineID {
 			return workout, true
 		}
 	}
@@ -587,7 +527,7 @@ func workoutForExerciseSets(workouts []MCPWorkout, date, routineID string, id *s
 		if workout.ID != normalized {
 			continue
 		}
-		if workout.D != date || stringPointerValue(workout.RoutineID) != routineID {
+		if workout.D != date || Deref(workout.RoutineID) != routineID {
 			return MCPWorkout{}, false, errors.New("workoutId belongs to a different date or routine; use that workout's date and routineId, or a new workoutId")
 		}
 		return workout, true, nil

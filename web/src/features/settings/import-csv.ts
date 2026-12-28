@@ -20,6 +20,7 @@ import * as validation from "valibot";
 // building a DOM.
 
 import { EXDB, EXIDX } from "@/domain/exercises/exercises.js";
+import { convertLoad } from "@set-and-signal/training/records";
 import { uid } from "@/shared/lib/format.js";
 import { sessionLoad, workoutVolume, type SetFields } from "@/domain/training/history.js";
 import type {
@@ -30,6 +31,7 @@ import type {
   IsoDate,
   LoggedSet,
   RepsSet,
+  TimeSet,
   Unit,
   Workout,
   WorkoutEntry,
@@ -41,8 +43,6 @@ type SynonymRule = readonly [RegExp, string];
 
 type INDEXValue = { exact: Map<string, Id>; all: IndexEntry[] };
 
-type ParseWorkoutCSVProps = { unit?: Unit };
-
 type Session = {
   d: IsoDate;
   ex: Map<Id, RowSet[]>;
@@ -51,9 +51,7 @@ type Session = {
   end: number | null;
 };
 
-type ParseBodyweightProps = { unit?: Unit };
-
-type OutValue = { w: number; t: number | null };
+type OutValue = { w: number; t: number | null; u: "" | Unit };
 
 type ParseImportProps = { unit?: Unit };
 
@@ -76,12 +74,10 @@ export type WorkoutsImport =
       // distinct library exercises behind the matched rows — the summary calls this
       // "exercises matched", and counting rows there made three exercises read as five
       matched: number;
-      matchedSets: number;
       created: number;
       unmatchedNames: string[];
       sets: number;
       skipped: number;
-      warmups: number;
       fileUnit: "" | Unit;
       mixedUnits: boolean;
       converted: boolean;
@@ -97,6 +93,7 @@ export type WeightsImport =
       kind: "bodyweight";
       source: string;
       bodyweight: BodyweightEntry[];
+      mixedUnits: boolean;
       fileUnit: "" | Unit;
       converted: boolean;
       from: IsoDate;
@@ -185,6 +182,7 @@ const COLUMNS: ReadonlyArray<ColumnDefinition> = [
   ["weight", ["weight"]],
   ["weightUnit", ["weight unit", "unit"]],
   ["reps", ["reps", "repetitions"]],
+  ["mode", ["mode", "exercise mode", "set mode"]],
   // Hevy and Strong both write an RPE per set. Nothing mainstream exports RIR, but read it
   // when it is there rather than dropping the column on the floor.
   ["rpe", ["rpe", "rpe rating"]],
@@ -207,8 +205,6 @@ function mapHeader(header: string[]) {
     for (const [field, names] of COLUMNS) {
       if (map[field] === undefined && names.includes(n)) {
         map[field] = i;
-
-        continue;
       }
     }
   }
@@ -256,8 +252,8 @@ const SYN: ReadonlyArray<SynonymRule> = [
   [/\bohp\b/g, "overhead press"],
   [/\bbw\b/g, "body weight"],
   [/\bbodyweight\b/g, "body weight"],
-  [/\bmachine\b/g, "lever"],
   [/\bsmith machine\b/g, "smith"],
+  [/\bmachine\b/g, "lever"],
   [/\bez bar\b/g, "ez barbell"],
   [/\bpull ups?\b/g, "pull up"],
   [/\bchin ups?\b/g, "chin up"],
@@ -269,8 +265,6 @@ const SYN: ReadonlyArray<SynonymRule> = [
   [/\bpresses\b/g, "press"],
   [/\bextensions?\b/g, "extension"],
   [/\bcables?\b/g, "cable"],
-  [/\bseated\b/g, "seated"],
-  [/\bassisted\b/g, "assisted"],
 ];
 
 // Words that say nothing about which exercise this is, so they shouldn't stop a match.
@@ -353,7 +347,6 @@ const ALIAS_EX = new Map<string, Id>(
     "incline bench press": "0047",
     "decline bench press": "0033",
     "close grip bench press": "0030",
-    "close-grip bench press": "0030",
     squat: "0043",
     "back squat": "0043",
     "barbell squat": "0043",
@@ -370,10 +363,8 @@ const ALIAS_EX = new Map<string, Id>(
     "overhead press": "0091",
     "military press": "0091",
     "shoulder press": "0091",
-    ohp: "0091",
     "barbell row": "0027",
     "bent over row": "0027",
-    "bent-over row": "0027",
     "dumbbell row": "0292",
     "one arm dumbbell row": "0292",
     "leg curl": "0586",
@@ -403,22 +394,8 @@ const ALIAS_EX = new Map<string, Id>(
     lunges: "0054",
     "cable crossover": "1269",
     "cable cross over": "1269",
-  } satisfies Record<string, Id>),
+  } satisfies Record<string, Id>).map(([name, id]) => [keyOf(name), id]),
 );
-
-let ALIAS_IDX: Map<string, Id> | null = null;
-
-const aliasIndex = () => {
-  if (!ALIAS_IDX) {
-    ALIAS_IDX = new Map();
-
-    for (const [key, id] of ALIAS_EX) {
-      ALIAS_IDX.set(wordsOf(key).toSorted().join(" "), id);
-    }
-  }
-
-  return ALIAS_IDX;
-};
 
 /**
  * Find the dataset exercise a foreign name refers to, or null.
@@ -440,7 +417,7 @@ export function matchExercise(name: string | null | undefined): Id | null {
   // Compared as a sorted bag of words, so "Squat (Barbell)" finds the 'barbell squat'
   // alias — the exporters disagree about whether the equipment leads or trails.
   const sorted = w.slice().toSorted().join(" ");
-  const aliased = aliasIndex().get(sorted);
+  const aliased = ALIAS_EX.get(sorted);
 
   if (aliased && EXIDX[aliased]) {
     return aliased;
@@ -555,7 +532,15 @@ const effortNum = (raw: string | undefined, zeroMeansRated: boolean): number | n
   return Math.min(10, Math.round(n * 100) / 100);
 };
 
-const LB_TO_KG = 0.45359237;
+function weightUnit(text = ""): Unit | "" {
+  const value = text.toLowerCase().trim();
+
+  return value.startsWith("lb") ? "lb" : value.startsWith("kg") ? "kg" : "";
+}
+
+function importedLoad(value: number, from: Unit | "", to: Unit): number {
+  return from && from !== to ? Math.round(convertLoad(value, from, to) * 10) / 10 : value;
+}
 
 const p2 = (n: string | number) => String(n).padStart(2, "0");
 
@@ -618,10 +603,6 @@ export function parseWhen(s: unknown): When | null {
 
   if (m) {
     const [, a, b, y] = m;
-
-    if (!a || !b || !y) {
-      return null;
-    }
 
     const day = +a > 12 ? a : +b > 12 ? b : a;
     const mon = day === a ? b : a;
@@ -701,7 +682,7 @@ type RowSet = SetFields & { done: boolean; u?: "" | Unit };
 export function parseWorkoutCSV(
   // eslint-disable-next-line anti-slop/no-unknown-parameters -- File-import boundary retains arbitrary input, then normalizes and validates CSV/XML grammar and numeric fields before producing domain entries.
   text: unknown,
-  { unit = "lb" }: ParseWorkoutCSVProps = {},
+  { unit = "lb" }: ParseImportProps = {},
 ): WorkoutsImport {
   const rows = parseCSV(text);
 
@@ -710,10 +691,6 @@ export function parseWorkoutCSV(
   }
 
   const [headerRow, ...dataRows] = rows;
-
-  if (!headerRow) {
-    return { error: "empty" };
-  }
 
   const map = mapHeader(headerRow);
   const source = detectSource(headerRow);
@@ -737,8 +714,6 @@ export function parseWorkoutCSV(
   const unmatched = new Set<string>();
   let sets = 0;
   let skipped = 0;
-  let matched = 0;
-  let warmups = 0;
   let rpeSets = 0;
   let rirSets = 0;
   let sawLb = false;
@@ -767,8 +742,7 @@ export function parseWorkoutCSV(
       rowUnit = "lb";
     } else {
       w = num(cell(r, "weight"));
-      const u = cell(r, "weightUnit").toLowerCase();
-      rowUnit = u.startsWith("lb") ? "lb" : u.startsWith("kg") ? "kg" : "";
+      rowUnit = weightUnit(cell(r, "weightUnit"));
     }
 
     if (rowUnit === "lb") {
@@ -788,7 +762,7 @@ export function parseWorkoutCSV(
         ? num(cell(r, "distanceKm"))
         : toKm(cell(r, "distance"), cell(r, "distanceUnit"));
 
-    if (!w && !reps && !mins && !km) {
+    if (!w && !reps && !mins && !secs && !km) {
       skipped++;
       continue;
     }
@@ -801,9 +775,17 @@ export function parseWorkoutCSV(
       resolved.set(key, id);
     }
 
-    if (id) {
-      matched++;
-    } else {
+    // Strong repeats the session duration on every row. Its set seconds
+    // and explicit zero reps distinguish holds and failed lifts from cardio.
+    const mode = cell(r, "mode").toLowerCase();
+    const hasWeight = !!(cell(r, "weight") || cell(r, "weightKg") || cell(r, "weightLb"));
+    const timed = mode === "time" || (secs > 0 && !cell(r, "reps") && hasWeight && !mode && !km);
+
+    const isCardioRow =
+      mode === "cardio" ||
+      (!mode && !timed && !reps && (km > 0 || (!w && mins > 0 && !cell(r, "reps"))));
+
+    if (!id) {
       let c = created.get(key);
 
       if (!c) {
@@ -816,7 +798,7 @@ export function parseWorkoutCSV(
           desc: "",
           bp:
             CATEGORY_BP.get(cell(r, "category").toLowerCase()) ||
-            (km || (mins > 0 && !reps) ? "cardio" : "upper legs"),
+            (isCardioRow ? "cardio" : "upper legs"),
         };
         created.set(key, c);
         unmatched.add(name);
@@ -825,26 +807,26 @@ export function parseWorkoutCSV(
       id = c.id;
     }
 
-    const isCardioRow = (km > 0 || mins > 0) && !reps;
+    const speedNote = source === "Strong" ? /^(\d+(?:\.\d+)?) km\/h$/.exec(cell(r, "note")) : null;
 
     const set: RowSet = isCardioRow
       ? {
-          min: mins || 0,
-          speed: mins > 0 ? Math.round((km / (mins / 60)) * 10) / 10 : 0,
+          min: mins,
+          speed:
+            km > 0 && mins > 0 ? Math.round((km / (mins / 60)) * 10) / 10 : num(speedNote?.[1]),
           done: true,
         }
-      : { w, r: reps || 0, done: true, u: rowUnit };
+      : timed
+        ? { w, sec: secs || Math.round(mins * 60), done: true, u: rowUnit }
+        : { w, r: reps, done: true, u: rowUnit };
 
-    // Effort rides along only where the app can show it again: a weighted rep set. A treadmill
-    // row with an RPE would have nowhere to put it. A set is kept on one scale, so a file
-    // carrying both columns is read as RIR — the same precedence setLabel reads them back with.
+    // The app gives RIR precedence when a file carries both effort scales.
     if (!isCardioRow) {
       // Our Strong-style export marks warm-ups in notes. An explicit set type wins.
       const setType = cell(r, "setType");
 
       if (setType ? /warm/i.test(setType) : source === "Strong" && cell(r, "note") === "warm-up") {
         set.wu = true;
-        warmups++;
       }
 
       const rir = effortNum(cell(r, "rir"), true);
@@ -902,25 +884,8 @@ export function parseWorkoutCSV(
     sets++;
   }
 
-  // lb -> kg only where a row disagrees with the profile. The app never converts units on
-  // its own, so importing unconverted would silently rewrite someone's numbers.
-  // Converting PER ROW matters: apps like FitNotes write the unit next to every set, and a
-  // history recorded partly in lb and partly in kg used to be taken over as-is, turning
-  // "185 lb" into 185 kg.
   const fileUnit: "" | Unit = sawLb && !sawKg ? "lb" : sawKg && !sawLb ? "kg" : "";
   const mixedUnits = sawLb && sawKg;
-
-  // A row without its own unit follows the file's, and a file that says nothing is taken
-  // to already be in the profile's unit.
-  const convRow = (s: RowSet): number => {
-    const u = s.u || fileUnit;
-
-    if (!u || u === unit) {
-      return s.w || 0;
-    }
-
-    return u === "lb" ? toKg(s.w || 0) : toLb(s.w || 0);
-  };
 
   const converted = (!!fileUnit && fileUnit !== unit) || mixedUnits;
 
@@ -928,8 +893,6 @@ export function parseWorkoutCSV(
 
   const workouts = [...sessions.values()]
     .map((session): Workout => {
-      // rows carry either the cardio pair (min/speed) or w/r (+optional effort) by
-      // construction, so the widened arrays are runtime-guaranteed to hold LoggedSets
       const entries = [...session.ex.entries()].map(([id, ss]): WorkoutEntry => {
         // the transient unit marker is stripped here, before anything is stored
         const convertedSets = ss.map(({ u, ...set }): LoggedSet => {
@@ -937,25 +900,26 @@ export function parseWorkoutCSV(
             return { done: set.done, min: set.min || 0, speed: set.speed || 0 };
           }
 
-          const repsSet: RepsSet = {
-            done: set.done,
-            w: set.w === undefined ? 0 : convRow({ ...set, u }),
-            r: set.r || 0,
-          };
+          const w = importedLoad(set.w ?? 0, u || fileUnit, unit);
 
-          if (set.wu) {
-            repsSet.wu = true;
+          const loadedSet: RepsSet | TimeSet =
+            set.sec === undefined
+              ? { done: set.done, w, r: set.r ?? 0 }
+              : { done: set.done, w, sec: set.sec };
+
+          if (set.wu && "r" in loadedSet) {
+            loadedSet.wu = true;
           }
 
           if (set.rir != null) {
-            repsSet.rir = set.rir;
+            loadedSet.rir = set.rir;
           }
 
           if (set.rpe != null) {
-            repsSet.rpe = set.rpe;
+            loadedSet.rpe = set.rpe;
           }
 
-          return repsSet;
+          return loadedSet;
         });
 
         return { id, sets: convertedSets, topW: sessionLoad({ sets: convertedSets }) || null };
@@ -989,12 +953,10 @@ export function parseWorkoutCSV(
     dateOnlyIds,
     customEx: [...created.values()],
     matched: new Set([...resolved.values()].filter(Boolean)).size,
-    matchedSets: matched,
     created: created.size,
     unmatchedNames: [...unmatched].toSorted(),
     sets,
     skipped,
-    warmups,
     fileUnit,
     mixedUnits,
     converted,
@@ -1018,13 +980,13 @@ export function parseWorkoutCSV(
 export function parseBodyweight(
   // eslint-disable-next-line anti-slop/no-unknown-parameters -- File-import boundary retains arbitrary input, then normalizes and validates CSV/XML grammar and numeric fields before producing domain entries.
   text: unknown,
-  { unit = "lb" }: ParseBodyweightProps = {},
+  { unit = "lb" }: ParseImportProps = {},
 ): WeightsImport {
   const s = String(text);
   const out = new Map<IsoDate, OutValue>(); // iso date -> weigh-in (one per day, the last)
-  let fileUnit: "" | Unit = "";
+  const apple = s.includes("HKQuantityTypeIdentifierBodyMass");
 
-  if (s.includes("HKQuantityTypeIdentifierBodyMass")) {
+  if (apple) {
     const re = /<Record[^>]*type="HKQuantityTypeIdentifierBodyMass"[^>]*>/g;
     let m: RegExpExecArray | null;
 
@@ -1044,11 +1006,8 @@ export function parseBodyweight(
         continue;
       }
 
-      if (u) {
-        fileUnit = /lb/i.test(u[1]) ? "lb" : "kg";
-      }
-
       out.set(when.d, {
+        u: weightUnit(u?.[1]),
         w: parseFloat(val[1]),
         t: new Date(dt[1]).getTime() || null,
       });
@@ -1062,10 +1021,6 @@ export function parseBodyweight(
 
     const headerRow = rows[0];
 
-    if (!headerRow) {
-      return { error: "empty" };
-    }
-
     const map = mapHeader(headerRow);
     // a weight-only CSV: whichever weight column it has
     const wCol = map.weightKg ?? map.weightLb ?? map.weight;
@@ -1075,11 +1030,7 @@ export function parseBodyweight(
       return { error: "unrecognised" };
     }
 
-    if (map.weightKg !== undefined) {
-      fileUnit = "kg";
-    } else if (map.weightLb !== undefined) {
-      fileUnit = "lb";
-    }
+    const columnUnit = map.weightKg !== undefined ? "kg" : map.weightLb !== undefined ? "lb" : "";
 
     for (let i = 1; i < rows.length; i++) {
       const when = parseWhen(rows[i]?.[dCol] ?? "");
@@ -1089,7 +1040,8 @@ export function parseBodyweight(
         continue;
       }
 
-      out.set(when.d, { w, t: new Date(when.d).getTime() + (when.t ?? 0) });
+      const rowUnit = map.weightUnit === undefined ? "" : weightUnit(rows[i]?.[map.weightUnit]);
+      out.set(when.d, { w, u: columnUnit || rowUnit, t: localTime(when.d, when.t ?? 0) });
     }
   }
 
@@ -1097,13 +1049,11 @@ export function parseBodyweight(
     return { error: "unrecognised" };
   }
 
-  const converted = !!fileUnit && fileUnit !== unit;
-
-  const conv = converted
-    ? fileUnit === "lb"
-      ? (x: number) => Math.round(x * LB_TO_KG * 10) / 10
-      : (x: number) => Math.round((x / LB_TO_KG) * 10) / 10
-    : (x: number) => Math.round(x * 10) / 10;
+  const units = new Set([...out.values()].map((entry) => entry.u));
+  units.delete("");
+  const mixedUnits = units.size > 1;
+  const fileUnit = mixedUnits ? "" : (units.values().next().value ?? "");
+  const converted = mixedUnits || (!!fileUnit && fileUnit !== unit);
 
   const dates = [...out.keys()].toSorted();
   const firstDate = dates[0];
@@ -1115,11 +1065,18 @@ export function parseBodyweight(
 
   return {
     kind: "bodyweight",
-    source: "Apple Health",
+    source: apple ? "Apple Health" : "CSV",
+    mixedUnits,
     bodyweight: dates.flatMap((d) => {
       const entry = out.get(d);
 
-      return entry ? [{ d, w: conv(entry.w), t: entry.t || new Date(d).getTime() }] : [];
+      if (!entry) {
+        return [];
+      }
+
+      const w = importedLoad(entry.w, entry.u || fileUnit, unit);
+
+      return [{ d, w: Math.round(w * 10) / 10, t: entry.t ?? localTime(d, 0) }];
     }),
     fileUnit,
     converted,
@@ -1182,10 +1139,34 @@ export function mergeImport(
   }
 
   if ("kind" in parsed && parsed.kind === "workouts") {
-    const fresh = newWorkouts(state.workouts, parsed);
+    // The parser creates temporary IDs. Later exports of the same lift must
+    // extend its history without modifying the import preview or its callers.
+    const byName = new Map(
+      state.customEx.map((exercise) => [exercise.n.trim().toLowerCase(), exercise.id]),
+    );
+
+    const remap = new Map<Id, Id>();
+
+    for (const exercise of parsed.customEx) {
+      const existing = byName.get(exercise.n.trim().toLowerCase());
+
+      if (existing) {
+        remap.set(exercise.id, existing);
+      }
+    }
+
+    const fresh = newWorkouts(state.workouts, parsed).map((workout) => ({
+      ...workout,
+      entries: workout.entries.map((entry) => ({ ...entry, id: remap.get(entry.id) ?? entry.id })),
+    }));
+
     const used = new Set(fresh.flatMap((w) => w.entries.map((e) => e.id)));
-    const customs = parsed.customEx.filter((c) => used.has(c.id) && !EXIDX[c.id]);
-    state.customEx = [...(state.customEx || []), ...customs];
+
+    const customs = parsed.customEx.filter(
+      (c) => used.has(c.id) && !remap.has(c.id) && !EXIDX[c.id],
+    );
+
+    state.customEx = [...state.customEx, ...customs];
     state.workouts = [...state.workouts, ...fresh].toSorted(compareSessions);
 
     // A backfilled session must not replace a later load from the same day.
@@ -1222,7 +1203,3 @@ export function mergeImport(
 
   return { added: 0, skipped: 0 };
 }
-
-const toKg = (x: number) => Math.round(x * LB_TO_KG * 10) / 10;
-
-const toLb = (x: number) => Math.round((x / LB_TO_KG) * 10) / 10;

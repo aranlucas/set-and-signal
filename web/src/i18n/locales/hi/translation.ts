@@ -1171,6 +1171,8 @@ export default {
   "workout.notes.save": "Save note",
   "workout.notes.title": "Notes",
   "workout.otherRoutines": "अन्य रूटीन",
+  "workout.quickLog": "त्वरित लॉग",
+  "workout.detailedView": "विस्तृत दृश्य",
   "workout.removeSet": "सेट हटाएँ",
   "workout.rest.platesPerSide": "प्रति तरफ़ {{plates}}",
   "workout.rest.reps_zero": "{{count}} रेप",

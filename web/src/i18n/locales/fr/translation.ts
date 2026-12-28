@@ -1193,6 +1193,8 @@ export default {
   "workout.notes.save": "Save note",
   "workout.notes.title": "Notes",
   "workout.otherRoutines": "Autres routines",
+  "workout.quickLog": "Saisie rapide",
+  "workout.detailedView": "Vue détaillée",
   "workout.removeSet": "Retirer une série",
   "workout.rest.platesPerSide": "{{plates}} par côté",
   "workout.rest.reps_zero": "{{count}} répétitions",

@@ -1149,6 +1149,8 @@ export default {
   "workout.notes.save": "Save note",
   "workout.notes.title": "Notes",
   "workout.otherRoutines": "다른 루틴",
+  "workout.quickLog": "빠른 기록",
+  "workout.detailedView": "상세 보기",
   "workout.removeSet": "세트 빼기",
   "workout.rest.platesPerSide": "한쪽당 {{plates}}",
   "workout.rest.reps_zero": "{{count}}회",

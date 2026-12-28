@@ -52,6 +52,16 @@ describe("platesFor", () => {
     expect(result?.exact).toBe(false);
   });
 
+  it("uses two twenties when starting with a twenty-five would leave the bar short", () => {
+    const setup = { on: true, bar: 20, avail: [25, 20] };
+    expect(platesFor(100, setup)).toEqual({
+      perSide: [{ w: 20, count: 2 }],
+      achieved: 100,
+      exact: true,
+    });
+    expect(platesFor(102, setup)).toMatchObject({ achieved: 100, exact: false });
+  });
+
   it("handles fractional plates", () => {
     const result = platesFor(102.5, kg);
     expect(result?.exact).toBe(true);

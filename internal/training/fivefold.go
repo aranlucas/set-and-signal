@@ -19,7 +19,7 @@ func advanceFivefoldConfig(cfg MCPExConfig, entry MCPWorkoutEntry, workoutID, un
 	if policyUnit == "" {
 		policyUnit = unit
 	}
-	increment := floatPointerValue(cfg.Inc)
+	increment := Deref(cfg.Inc)
 	if increment <= 0 {
 		increment = 5
 		if policyUnit == "kg" {
@@ -30,7 +30,7 @@ func advanceFivefoldConfig(cfg MCPExConfig, entry MCPWorkoutEntry, workoutID, un
 	}
 	weight := math.Round(convertPolicyLoad(sessionWorkingWeight(entry, progressionConfigFromMCP(cfg)), unit, policyUnit)*1000) / 1000
 	sets := workingSets(entry.Sets)
-	count := int(floatPointerValue(cfg.Sets))
+	count := int(Deref(cfg.Sets))
 	if count < 1 {
 		count = len(sets)
 	}
@@ -41,7 +41,7 @@ func advanceFivefoldConfig(cfg MCPExConfig, entry MCPWorkoutEntry, workoutID, un
 			complete = false
 			continue
 		}
-		if floatPointerValue(sets[i].R) != 5 {
+		if Deref(sets[i].R) != 5 {
 			success = false
 		}
 	}

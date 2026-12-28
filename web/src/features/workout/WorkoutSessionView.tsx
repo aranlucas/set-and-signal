@@ -1,3 +1,4 @@
+import { QuickLog } from "../../../../apps/android/src/components/quick-log";
 import type { AppState, ActiveWorkout, SheetClose } from "@/shared/lib/types";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,6 +7,7 @@ import { useStore } from "@/app/store/useStore";
 import { useWorkoutTimer } from "@/features/workout/useWorkoutTimer";
 import { exOr } from "@/domain/exercises/exercises";
 import {
+  modeOf,
   buildSets,
   setsDoneActive,
   supersetUnits,
@@ -28,7 +30,7 @@ import type { SetWorkoutSheet, WorkoutSheetState } from "@/features/workout/work
 import { ExerciseBlock } from "@/features/workout/ExerciseBlock";
 import { useWorkoutSessionActions } from "@/features/workout/useWorkoutSessionActions";
 import { WorkoutSheetHost } from "@/features/workout/WorkoutSheets";
-import type { SetField } from "@/features/workout/workout-set-fields";
+import { fieldOf, type SetField } from "@/features/workout/workout-set-fields";
 import { SessionPlanSummary } from "@/features/plan/SessionPlanSummary";
 
 type ElapsedProps = { start: number };
@@ -439,12 +441,25 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
     }
   };
 
+  const [quick, setQuick] = useState(false);
   const A = activeWorkout;
   const units = supersetUnits(A.entries);
   const cur = Math.min(A.cur, Math.max(0, A.entries.length - 1));
   const unit = A.entries.length > 0 ? unitOf(units, cur) : [];
   const unitIdx = units.findIndex((u) => u === unit);
   const isSuperset = unit.length > 1;
+
+  const canQuickLog =
+    unit.length > 0 &&
+    unit.every((index) => {
+      const entry = A.entries[index];
+
+      return (
+        modeOf({ ...entry.target, id: entry.id }) === "reps" &&
+        entry.sets.length > 0 &&
+        entry.sets.every((set) => !isWarmup(set) && fieldOf(set, "r") != null)
+      );
+    });
 
   // Working sets only — warm-up rows are optional preparation and don't belong in the
   // session progress count.
@@ -584,21 +599,45 @@ export function WorkoutSessionView({ activeWorkout, onComplete }: WorkoutSession
             />
           </aside>
           <div className="session-working-block">
-            <WorkoutExerciseList
-              activeWorkout={A}
-              currentEntry={cur}
-              unit={unit}
-              unitIndex={unitIdx}
-              unitCount={units.length}
-              isSuperset={isSuperset}
-              setField={setField}
-              addSet={addSet}
-              removeSet={removeSet}
-              toggleWarmup={toggleWarmup}
-              startTimed={startTimed}
-              toggle={toggle}
-              setWorkoutSheet={setWorkoutSheet}
-            />
+            {canQuickLog && (
+              <Button variant="quiet" onClick={() => setQuick(!quick)}>
+                {quick
+                  ? t("workout.detailedView", "Detailed view")
+                  : t("workout.quickLog", "Quick log")}
+              </Button>
+            )}
+            {quick && canQuickLog ? (
+              <QuickLog
+                exercises={unit.map((index) => {
+                  const entry = A.entries[index];
+
+                  return {
+                    name: exOr(entry.id).n,
+                    sets: entry.sets.map((set) => ({
+                      label: `${fieldOf(set, "w") ?? 0} ${appState.unit} × ${fieldOf(set, "r") ?? 0}`,
+                      done: set.done,
+                    })),
+                    onPress: (i) => toggle(index, i),
+                  };
+                })}
+              />
+            ) : (
+              <WorkoutExerciseList
+                activeWorkout={A}
+                currentEntry={cur}
+                unit={unit}
+                unitIndex={unitIdx}
+                unitCount={units.length}
+                isSuperset={isSuperset}
+                setField={setField}
+                addSet={addSet}
+                removeSet={removeSet}
+                toggleWarmup={toggleWarmup}
+                startTimed={startTimed}
+                toggle={toggle}
+                setWorkoutSheet={setWorkoutSheet}
+              />
+            )}
 
             <WorkoutActions
               unitIdx={unitIdx}

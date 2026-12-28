@@ -1,14 +1,10 @@
-// Plate calculator — how to load a bar to hit a target weight (Hevy/JEFIT-style).
-//
-// Pure math over one side's inventory: per-side load = (target − bar) / 2, filled
-// greedily heaviest-plate-first. Real gyms run finite inventories, so the target is
-// often unreachable; instead of failing, the result reports the closest achievable
-// weight and whether it matched exactly, and the UI says "≈" when it did not.
-import type { PlateSetup, Unit } from "@/shared/lib/types";
+// Load as close as possible without exceeding the requested weight. Each
+// enabled size may be used repeatedly, with the heaviest plate preferred on ties.
+import type { AppState, PlateSetup, Unit } from "@/shared/lib/types";
 
 type DEFAULTPLATESValue = { bar: number; avail: number[] };
 
-type PerSideValue = { w: number; count: number };
+export const MAX_TOOL_WEIGHT = 10_000;
 
 export const DEFAULT_PLATES: Record<Unit, DEFAULTPLATESValue> = {
   kg: { bar: 20, avail: [25, 20, 15, 10, 5, 2.5, 1.25] },
@@ -28,6 +24,19 @@ export function defaultPlateSetup(unit: Unit): PlateSetup {
 // explicitly turns it off, its saved setup wins and stays off.
 export function effectivePlateSetup(unit: Unit, setup: PlateSetup | null | undefined): PlateSetup {
   return setup ?? defaultPlateSetup(unit);
+}
+
+export function editablePlateSetup(state: Pick<AppState, "plates" | "unit">) {
+  state.plates ??= defaultPlateSetup(state.unit);
+
+  return state.plates;
+}
+
+export function togglePlate(state: Pick<AppState, "plates" | "unit">, plate: number) {
+  const setup = editablePlateSetup(state);
+  setup.avail = setup.avail.includes(plate)
+    ? setup.avail.filter((candidate) => candidate !== plate)
+    : [...setup.avail, plate];
 }
 
 export function barWeightFor(unit: Unit, setup: PlateSetup | null | undefined): number {
@@ -54,34 +63,56 @@ export function platesFor(
 
   const perSideTarget = (weight - setup.bar) / 2;
 
-  if (!(perSideTarget > 0)) {
+  if (!(perSideTarget > 0 && perSideTarget <= MAX_TOOL_WEIGHT / 2)) {
     return null;
   }
 
-  const sorted = [...new Set(setup.avail)].filter((w) => w > 0).toSorted((a, b) => b - a);
+  const sizes = [...new Set(setup.avail.map((plate) => Math.round(plate * 100)))]
+    .filter((plate) => Number.isFinite(plate) && plate > 0)
+    .toSorted((a, b) => b - a);
 
-  if (sorted.length === 0) {
+  if (!sizes.length) {
     return null;
   }
 
-  let remaining = perSideTarget;
-  const perSide: Array<PerSideValue> = [];
+  // In hundredths of a unit, remember the heaviest possible first plate
+  // for every reachable load. Greedy selection alone misses e.g. 20+20 with 25s enabled.
+  const target = Math.floor(perSideTarget * 100 + 1e-8);
+  const first = new Uint32Array(target + 1);
+  let best = 0;
 
-  for (const plate of sorted) {
-    const count = Math.floor(remaining / plate + 1e-9);
-
-    if (count > 0) {
-      perSide.push({ w: plate, count });
-      remaining -= count * plate;
+  for (let total = 1; total <= target; total++) {
+    for (const size of sizes) {
+      if (total === size || (total > size && first[total - size])) {
+        first[total] = size;
+        best = total;
+        break;
+      }
     }
+  }
 
-    if (remaining <= 1e-9) {
+  const perSide: PlateBreakdown["perSide"] = [];
+  let remaining = best;
+
+  while (remaining > 0) {
+    const size = first[remaining];
+
+    if (!size) {
       break;
     }
+
+    const last = perSide.at(-1);
+
+    if (last?.w === size / 100) {
+      last.count++;
+    } else {
+      perSide.push({ w: size / 100, count: 1 });
+    }
+
+    remaining -= size;
   }
 
-  const used = perSide.reduce((sum, p) => sum + p.w * p.count, 0);
-  const achieved = Math.round((setup.bar + used * 2) * 100) / 100;
+  const achieved = Math.round(setup.bar * 100 + best * 2) / 100;
 
   return { perSide, achieved, exact: Math.abs(achieved - weight) < 0.01 };
 }

@@ -47,34 +47,20 @@ type e1rmSet struct {
 	est, weight, reps float64
 }
 
-type e1rmPoint struct {
-	Date     string
-	Start    int64
-	Estimate float64
-	Weight   float64
-	Reps     float64
-}
-
 // StrengthProgress is the MCP-friendly aggregate for one exercise.  reason is
 // present whenever there is no best estimate so a client can explain the gap
 // instead of returning an empty chart without context.
 func StrengthProgress(st TrainingData, exerciseID, formula string) MCPStrengthProgress {
-	if strings.TrimSpace(formula) == "" {
-		formula = "epley"
-	}
 	points := collectE1RM(st, exerciseID, formula)
-	out := MCPStrengthProgress{ExerciseID: exerciseID, Formula: strings.ToLower(formula), Trend: make([]MCPStrengthPoint, 0, len(points))}
-	for _, point := range points {
-		out.Trend = append(out.Trend, MCPStrengthPoint{D: point.Date, T: point.Start, Y: point.Estimate, W: point.Weight, R: math.Round(point.Reps)})
-	}
+	out := MCPStrengthProgress{ExerciseID: exerciseID, Formula: strings.ToLower(formula), Trend: points}
 	if len(points) > 0 {
 		best := points[0]
 		for _, point := range points[1:] {
-			if point.Estimate > best.Estimate {
+			if point.Y > best.Y {
 				best = point
 			}
 		}
-		out.Best = &MCPBestStrength{Est: best.Estimate, W: best.Weight, R: math.Round(best.Reps), D: best.Date, T: best.Start}
+		out.Best = &MCPBestStrength{Est: best.Y, W: best.W, R: best.R, D: best.D, T: best.T}
 		return out
 	}
 	out.Reason = new(noEstimateReason(st, exerciseID))
@@ -84,7 +70,6 @@ func StrengthProgress(st TrainingData, exerciseID, formula string) MCPStrengthPr
 func noEstimateReason(st TrainingData, exerciseID string) string {
 	found := false
 	done := 0
-	warmups := 0
 	tooMany := 0
 	for _, workout := range st.Workouts {
 		for _, entry := range workout.Entries {
@@ -97,7 +82,6 @@ func noEstimateReason(st TrainingData, exerciseID string) string {
 				}
 				found = true
 				if set.WU != nil && *set.WU {
-					warmups++
 					continue
 				}
 				done++
@@ -119,38 +103,24 @@ func noEstimateReason(st TrainingData, exerciseID string) string {
 	return "No completed working set has both a positive weight and 1–12 reps."
 }
 
-func collectE1RM(st TrainingData, exerciseID, formula string) []e1rmPoint {
-	type workoutPoint struct {
-		point e1rmPoint
-		idx   int
-	}
-	rows := make([]workoutPoint, 0)
-	for idx, workout := range st.Workouts {
+// collectE1RM returns the non-nil, date-ordered best-set trend for one exercise.
+func collectE1RM(st TrainingData, exerciseID, formula string) []MCPStrengthPoint {
+	points := make([]MCPStrengthPoint, 0)
+	for _, workout := range st.Workouts {
 		best, ok := bestSet(workout, exerciseID, formula)
 		if !ok {
 			continue
 		}
-		rows = append(rows, workoutPoint{point: e1rmPoint{
-			Date: workout.D, Start: workout.Start,
-			Estimate: best.est, Weight: best.weight, Reps: math.Round(best.reps),
-		}, idx: idx})
+		points = append(points, MCPStrengthPoint{
+			D: workout.D, T: workout.Start, Y: best.est, W: best.weight, R: math.Round(best.reps),
+		})
 	}
 	// The web app normally stores append order, but sorting makes imported or
-	// merged state deterministic without changing ties on the same timestamp.
-	slices.SortFunc(rows, func(a, b workoutPoint) int {
-		if byDate := cmp.Compare(a.point.Date, b.point.Date); byDate != 0 {
-			return byDate
-		}
-		if byStart := cmp.Compare(a.point.Start, b.point.Start); byStart != 0 {
-			return byStart
-		}
-		return cmp.Compare(a.idx, b.idx)
+	// merged state deterministic; the stable sort keeps ties in stored order.
+	slices.SortStableFunc(points, func(a, b MCPStrengthPoint) int {
+		return cmp.Or(cmp.Compare(a.D, b.D), cmp.Compare(a.T, b.T))
 	})
-	out := make([]e1rmPoint, len(rows))
-	for i := range rows {
-		out[i] = rows[i].point
-	}
-	return out
+	return points
 }
 
 func bestSet(workout MCPWorkout, exerciseID, formula string) (e1rmSet, bool) {
@@ -184,9 +154,6 @@ func bestSet(workout MCPWorkout, exerciseID, formula string) (e1rmSet, bool) {
 // rolling date windows ending at asOf.  The result includes both all-set and
 // hard-set views when effort ratings are available.
 func MuscleBalance(st TrainingData, asOf string, days int) MCPMuscleBalance {
-	if asOf == "" {
-		asOf = time.Now().UTC().Format("2006-01-02")
-	}
 	all, hard, rated, hardCount := muscleLoads(st, asOf, days)
 	return muscleBalanceResult(days, asOf, all, hard, rated, hardCount)
 }
@@ -228,6 +195,10 @@ func muscleLoads(st TrainingData, asOf string, days int) (map[string]float64, ma
 		for _, entry := range workout.Entries {
 			metadata := analyticsExercise(entry.ID, st.CustomEx)
 			weights := analyticsMusclesOf(metadata)
+			if metadata.ID == "" && entry.MuscleSnapshot != nil {
+				// The exercise was deleted; its history keeps the weights saved with the entry.
+				weights = snapshotMuscleWeights(*entry.MuscleSnapshot)
+			}
 			if len(weights) == 0 {
 				continue
 			}
@@ -269,9 +240,6 @@ func muscleBalanceResult(days int, asOf string, all, hard map[string]float64, ra
 			level := 0
 			if v > 0 && max > 0 {
 				level = min(4, int(math.Ceil(v/max*4)))
-				if level < 1 {
-					level = 1
-				}
 			}
 			out[muscle] = level
 		}
@@ -305,16 +273,24 @@ func muscleBalanceResult(days int, asOf string, all, hard map[string]float64, ra
 	}
 }
 
+func snapshotMuscleWeights(snapshot MCPMuscleSnapshot) map[string]float64 {
+	out := make(map[string]float64, len(snapshot.MuscleWeights))
+	for muscle, weight := range snapshot.MuscleWeights {
+		if weight > 0 && slices.Contains(analyticsMuscles, muscle) {
+			out[muscle] = weight
+		}
+	}
+	return out
+}
+
 func analyticsExercise(id string, custom []MCPCustomExercise) exercises.Exercise {
 	for _, exercise := range custom {
 		if exercise.ID == id {
 			return exercises.Exercise{ID: id, N: exercise.N, BP: exercise.BP, EQ: exercise.EQ, TG: exercise.TG}
 		}
 	}
-	if e, ok := exercises.Lookup(id); ok {
-		return e
-	}
-	return exercises.Exercise{}
+	e, _ := exercises.Lookup(id)
+	return e
 }
 
 func analyticsMusclesOf(ex exercises.Exercise) map[string]float64 {
@@ -359,7 +335,8 @@ func workoutInWindow(workout MCPWorkout, asOf string, days int) bool {
 		if err != nil {
 			return false
 		}
-		start := date.AddDate(0, 0, -int(date.Weekday()))
+		// Weeks start on Monday, like the web's ISO weekKey.
+		start := date.AddDate(0, 0, -((int(date.Weekday()) + 6) % 7))
 		value, err := time.Parse("2006-01-02", d)
 		return err == nil && !value.Before(start) && !value.After(date)
 	}
@@ -378,45 +355,59 @@ func workoutInWindow(workout MCPWorkout, asOf string, days int) bool {
 // NextProgression ports the policy decision in web/src/domain/training/progression.ts.
 // It is intentionally a pure read: no counters or prescriptions are persisted.
 func NextProgression(st TrainingData, cfg MCPExConfig, routine MCPRoutine) MCPProgression {
-	if stringPointerValue(cfg.Prog) == "fivefold" || stringPointerValue(routine.Prog) == "fivefold" {
+	if isFivefoldPolicy(cfg, routine) {
 		out := progressionResult("fivefold", "hold", "Saved 5×5 target; skipped sets do not add misses.")
-		out.Weight = cloneFloat(cfg.Weight)
+		out.Weight = clonePtr(cfg.Weight)
 		return out
 	}
-	return nextProgressionTyped(st, progressionConfigFromMCP(cfg), stringPointerValue(routine.Prog))
+	return nextProgressionTyped(st, progressionConfigFromMCP(cfg), Deref(routine.Prog))
+}
+
+// isFivefoldPolicy resolves the policy like the web's policyFor: the exercise's
+// own setting wins, including "off", and the routine's applies only when the
+// exercise has none.
+func isFivefoldPolicy(cfg MCPExConfig, routine MCPRoutine) bool {
+	policy := Deref(cfg.Prog)
+	if policy == "" {
+		policy = Deref(routine.Prog)
+	}
+	return policy == "fivefold"
 }
 
 type progressionConfig struct {
 	id, mode, prog          string
 	sets, reps, weight, sec float64
 	inc, repsMin, repsMax   float64
-	side, bodyweight        bool
+	side                    bool
+	bodyweight              *bool // nil: unset, so the catalog equipment decides
 }
 
 func progressionConfigFromMCP(cfg MCPExConfig) progressionConfig {
 	return progressionConfig{
-		id: cfg.ID, mode: stringPointerValue(cfg.Mode), prog: stringPointerValue(cfg.Prog),
-		sets: floatPointerValue(cfg.Sets), reps: floatPointerValue(cfg.Reps), weight: floatPointerValue(cfg.Weight),
-		sec: floatPointerValue(cfg.Sec), inc: floatPointerValue(cfg.Inc), repsMin: floatPointerValue(cfg.RepsMin),
-		repsMax: floatPointerValue(cfg.RepsMax), side: boolPointerValue(cfg.Side),
-		bodyweight: boolPointerValue(cfg.Bodyweight),
+		id: cfg.ID, mode: Deref(cfg.Mode), prog: Deref(cfg.Prog),
+		sets: Deref(cfg.Sets), reps: Deref(cfg.Reps), weight: Deref(cfg.Weight),
+		sec: Deref(cfg.Sec), inc: Deref(cfg.Inc), repsMin: Deref(cfg.RepsMin),
+		repsMax: Deref(cfg.RepsMax), side: Deref(cfg.Side),
+		bodyweight: cfg.Bodyweight,
 	}
 }
 
-func stringPointerValue(v *string) string {
+// Deref returns *v, or the zero value when v is nil.
+func Deref[T any](v *T) T {
 	if v == nil {
-		return ""
+		var zero T
+		return zero
 	}
 	return *v
 }
 
-func floatPointerValue(v *float64) float64 {
+// clonePtr copies the value v points to, keeping nil as nil.
+func clonePtr[T any](v *T) *T {
 	if v == nil {
-		return 0
+		return nil
 	}
-	return *v
+	return new(*v)
 }
-func boolPointerValue(v *bool) bool { return v != nil && *v }
 
 func progressionResult(policy, kind, reason string) MCPProgression {
 	out := MCPProgression{Policy: policy, Kind: kind}
@@ -443,9 +434,6 @@ func nextProgressionTyped(st TrainingData, cfg progressionConfig, routinePolicy 
 		return progressionResult(policy, "off", "")
 	}
 	unit := st.Unit
-	if unit == "" {
-		unit = "lb"
-	}
 	step := cfg.inc
 	if step <= 0 {
 		if mode == "time" {
@@ -454,7 +442,7 @@ func nextProgressionTyped(st TrainingData, cfg progressionConfig, routinePolicy 
 			step = defaultAnalyticsIncrement(id, unit)
 		}
 	}
-	sessions := progressionSessions(st, id, cfg)
+	sessions := slices.DeleteFunc(progressionSessions(st, id, cfg), func(s progressionSession) bool { return s.mode != mode })
 	if len(sessions) == 0 {
 		return progressionResult(policy, "first", "Nothing logged yet — this session sets the baseline.")
 	}
@@ -464,29 +452,39 @@ func nextProgressionTyped(st TrainingData, cfg progressionConfig, routinePolicy 
 		stalls++
 	}
 	deloadAfter := map[string]int{"linear": 2, "greyskull": 1, "double": 3, "time": 3}[policy]
-	if deloadAfter == 0 {
-		deloadAfter = 3
-	}
 	if mode == "time" {
+		// A session saved without a time target falls back to the plan, as the web does.
+		goal := last.goal
+		if goal <= 0 {
+			goal = cfg.sec
+		}
 		if last.ok {
 			out := progressionResult(policy, "up", "Held every set for the full time — target up.")
-			out.Sec = new(last.goal + step)
+			out.Sec = new(goal + step)
 			return out
 		}
 		if stalls >= deloadAfter {
 			out := progressionResult(policy, "deload", "Repeated short sessions — back off and build up again.")
-			out.Sec = new(analyticsDeload(last.goal, 5))
+			out.Sec = new(analyticsDeload(goal, 5))
 			return out
 		}
 		out := progressionResult(policy, "hold", "Last time came up short — same target again.")
-		out.Sec = new(last.goal)
+		if goal > 0 {
+			out.Sec = new(goal)
+		}
 		return out
 	}
 	if last.weight <= 0 && isBodyweightConfig(cfg) {
 		goal := last.goal
+		if goal <= 0 {
+			goal = cfg.reps
+		}
 		if !last.ok || goal <= 0 {
 			out := progressionResult(policy, "hold", "Bodyweight — same target again until every set is clean.")
-			out.Weight, out.Reps = new(0.0), new(goal)
+			out.Weight = new(0.0)
+			if goal > 0 {
+				out.Reps = new(goal)
+			}
 			return out
 		}
 		if top := cfg.repsMax; top > 0 && goal >= top {
@@ -504,6 +502,10 @@ func nextProgressionTyped(st TrainingData, cfg progressionConfig, routinePolicy 
 				out.Weight, out.Reps, out.Sets = new(0.0), new(bottom), new(sets)
 				return out
 			}
+			// Out of sets worth adding: more load or a harder variation is the next step.
+			out := progressionResult(policy, "hold", "Top sets and reps for bodyweight — add weight or move to a harder variation.")
+			out.Weight, out.Reps = new(0.0), new(goal)
+			return out
 		}
 		out := progressionResult(policy, "up", "Bodyweight — every rep last time, so add a rep.")
 		out.Weight, out.Reps = new(0.0), new(goal+analyticsRepStep(cfg))
@@ -582,14 +584,7 @@ func progressionSessions(st TrainingData, id string, cfg progressionConfig) []pr
 				continue
 			}
 			sets := entry.Sets
-			hasDone := false
-			for _, set := range sets {
-				if set.Done {
-					hasDone = true
-					break
-				}
-			}
-			if !hasDone {
+			if !slices.ContainsFunc(sets, func(set MCPLoggedSet) bool { return set.Done }) {
 				continue
 			}
 			target := cfg
@@ -612,38 +607,22 @@ func progressionSessions(st TrainingData, id string, cfg progressionConfig) []pr
 						held[i] = *set.Sec
 					}
 				}
-				ok := goal > 0 && enough && len(held) > 0
-				for _, v := range held {
-					if v < goal {
-						ok = false
-					}
-				}
+				ok := goal > 0 && enough && len(held) > 0 && slices.Min(held) >= goal
 				out = append(out, progressionSession{mode: mode, goal: goal, weight: weight, ok: ok, count: len(working)})
 				continue
 			}
 			goal := target.reps
 			reps := make([]float64, len(working))
-			low, amrap := math.MaxFloat64, 0.0
+			low, amrap := 0.0, 0.0
 			for i, set := range working {
 				if set.Done && set.R != nil {
 					reps[i] = *set.R
 				}
-				if reps[i] < low {
-					low = reps[i]
-				}
 			}
 			if len(reps) > 0 {
-				amrap = reps[len(reps)-1]
+				low, amrap = slices.Min(reps), reps[len(reps)-1]
 			}
-			ok := goal > 0 && enough && len(reps) > 0
-			for _, v := range reps {
-				if v < goal {
-					ok = false
-				}
-			}
-			if low == math.MaxFloat64 {
-				low = 0
-			}
+			ok := goal > 0 && enough && len(reps) > 0 && low >= goal
 			out = append(out, progressionSession{mode: mode, goal: goal, weight: weight, low: low, amrap: amrap, count: len(working), ok: ok})
 		}
 	}
@@ -701,9 +680,6 @@ func analyticsRepStep(cfg progressionConfig) float64 {
 }
 
 func analyticsSnap(v, step float64) float64 {
-	if step <= 0 {
-		return roundTenth(v)
-	}
 	return roundTenth(math.Round(v/step) * step)
 }
 
@@ -755,8 +731,8 @@ func sessionWorkingWeight(entry MCPWorkoutEntry, fallback progressionConfig) flo
 }
 
 func isBodyweightConfig(cfg progressionConfig) bool {
-	if cfg.bodyweight {
-		return true
+	if cfg.bodyweight != nil {
+		return *cfg.bodyweight
 	}
 	e, ok := exercises.Lookup(cfg.id)
 	return ok && e.EQ == "body weight"
@@ -770,3 +746,17 @@ func isLoadedRepsExercise(cfg MCPExConfig) bool {
 	}
 	return !isBodyweightConfig(pc)
 }
+func stringPointerValue(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
+func floatPointerValue(v *float64) float64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+func boolPointerValue(v *bool) bool { return v != nil && *v }

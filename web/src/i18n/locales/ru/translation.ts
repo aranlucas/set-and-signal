@@ -1215,6 +1215,8 @@ export default {
   "workout.notes.save": "Save note",
   "workout.notes.title": "Notes",
   "workout.otherRoutines": "Другие программы",
+  "workout.quickLog": "Быстрая запись",
+  "workout.detailedView": "Подробный вид",
   "workout.removeSet": "Убрать подход",
   "workout.rest.platesPerSide": "{{plates}} на сторону",
   "workout.rest.reps_zero": "{{count}} повторений",
