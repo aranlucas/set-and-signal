@@ -45,7 +45,7 @@ checks() {
     raw_sign_in doctor && [ "$(cat "$RUN/status")" = 303 ] && raw_call get_bodyweight '{}' && [ "$(jq -cs '.[0].result.structuredContent.bodyweight' "$RUN/answer.json")" = '[]' ] && echo "sign-in, MCP and Convex work" &&
     printf '{"browser":{"isolated":true,"launchOptions":{"args":["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE *.localhost , EXCLUDE 127.0.0.1"]}}}' > "$RUN/browser.json" &&
     raw_browser open --config="$RUN/browser.json" "$URL/" > /dev/null && [ "$(raw_browser --raw eval '() => location.origin + " " + document.title')" = "\"$URL Set & Signal — your training, in focus\"" ] &&
-    raw_browser --raw run-code "async page => { await page.getByText('Sign in with Shared Auth').waitFor({ timeout: 15000 }); }" > /dev/null && echo "browser shows it"
+    raw_browser --raw run-code "async page => { await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByText('Account & Garmin', { exact: true }).click(); await page.getByText('Sign in with your browser').waitFor({ timeout: 15000 }); }" > /dev/null && echo "browser shows it"
 }
 doctor() { CHECKED=; [ -n "$RUN" ] && [ -f "$RUN/.verify-run" ] && [ -d "$EVIDENCE" ] && [ -n "$BUILD_SUMS" ] || return 1; checks > "$RUN/checks" 2>&1 && CHECKED=1; tee -a "$EVIDENCE/doctor.txt" < "$RUN/checks"; [ -n "$CHECKED" ] || { echo "STOP: Doctor failed after the last line above"; return 1; }; }
 doctor

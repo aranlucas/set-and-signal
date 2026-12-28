@@ -48,7 +48,9 @@ Preconditions: Helpers, Launch and Doctor have passed in this shell.
 
    ```sh
    open_app plan; shows 'Push <b>A</b>'
-   equal "week" "$(read_page '() => document.querySelector("main").innerText.match(/Friday\n.*/)[0].replace("\n", ": ")')" 'Friday: Push <b>A</b>'
+   press_button Schedule; shows 'Training schedule'
+   equal "Friday routine" "$(read_page '() => document.body.innerText.split("\n").some(line => line.endsWith(" · Push <b>A</b>") && new Date(line.slice(0,10)).getUTCDay() === 5)')" true
+   press_button 'Back to plan'; shows 'Push <b>A</b>'
    picture plan 1440 900; picture plan 390 844
    mcp_call set_program "$(echo "$SAVE" | jq -c --argjson r "$REVISION" '.routines[0].name = "Push B" | .expectedRevision = $r')"; shows 'Push B'
    stayed_quiet
