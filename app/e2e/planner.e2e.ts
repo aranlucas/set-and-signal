@@ -18,8 +18,11 @@ test("creates a routine, schedules it and resumes the plan after reload", async 
   await tap("Add barbell bench press");
   await tap("Save routine");
   await tap("Schedule");
+  // The demo can give today its own schedule on a weekly rest day.
+  await tap("This date only");
   await tap("Schedule Friday strength");
   await browser.reload();
+  await tap("This date only");
   await expect(screen.getByRole("button", /Remove .*Friday strength/)).toBeVisible();
   await tap("Back to plan");
   await screen.getByRole("button", /Today .*Friday strength/).click();
