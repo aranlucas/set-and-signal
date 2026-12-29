@@ -38,6 +38,8 @@ test("records a superset and cardio with a single rest between rounds", async ({
   await fill("Bike intervals, km/h", "7.5");
   await tap("Save routine");
   await tap("Schedule");
+  // The demo can give today its own schedule on a weekly rest day.
+  await tap("This date only");
   await tap("Schedule Mixed session");
   await tap("Back to plan");
   await screen.getByRole("button", /Today .*Mixed session/).click();
