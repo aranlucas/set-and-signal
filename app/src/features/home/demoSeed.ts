@@ -51,7 +51,6 @@ const BW_TO = 78.3; // body-weight trend across those weeks
 
 const TARGET_W = 77;
 
-// --- Effort -----------------------------------------------------------------------------
 // The demo has to show the effort stats, not just the volume ones, so the history carries
 // ratings. Flat ratings would draw a flat trend and prove nothing, so this fabricates the
 // shape the charts exist to make visible: a block grinding toward failure, a deload jumping

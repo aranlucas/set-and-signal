@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import type { PlanBundle, User } from "@/shared/lib/types.js";
+import type { PlanBundle } from "@/shared/lib/types.js";
 import { ACCENT_NAMES } from "@/shared/lib/accents.js";
 
 /** JSON transport values remain untrusted until a domain schema parses them. */
@@ -331,21 +331,6 @@ const userSchema = v.object({
 
 export const sessionResponse = v.object({ user: v.nullable(userSchema) });
 
-export const authResponse = v.object({ user: userSchema });
-
-export const configResponse = v.object({
-  oidc_providers: v.optional(v.array(v.string())),
-  mcp_url: v.optional(v.string()),
-});
-
-export const pushKeyResponse = v.object({
-  key: v.pipe(v.string(), v.minLength(1)),
-});
-
-export const dataResponse = v.object({
-  state: v.optional(v.nullable(appStatePatch)),
-});
-
 const adminLiveInfo = v.object({
   name: v.string(),
   exIdx: finiteNumber,
@@ -389,35 +374,7 @@ export const adminUserResponse = v.object({
   unit,
 });
 
-/* ================================== AI ================================== */
-
-// The backend proxies LLM output, so the plan body is validated like any other
-// server payload instead of being hand-narrowed at the call site.
-const aiSuggestionEntry = v.object({
-  id,
-  sets: v.optional(finiteNumber),
-  reps: v.optional(finiteNumber),
-  weight: v.optional(finiteNumber),
-  sec: v.optional(finiteNumber),
-  min: v.optional(finiteNumber),
-  speed: v.optional(finiteNumber),
-  swapTo: v.optional(id),
-  note: v.optional(v.string()),
-});
-
 export const aiStatusResponse = v.object({ enabled: v.boolean() });
-
-export const aiPlanResponse = v.object({
-  model: v.string(),
-  suggestion: v.object({
-    summary: v.string(),
-    entries: v.array(aiSuggestionEntry),
-  }),
-});
-
-export type AiPlanEntry = v.InferOutput<typeof aiSuggestionEntry>;
-
-export type AiPlanResult = v.InferOutput<typeof aiPlanResponse>;
 
 export const planBundle = v.object({
   opengym_plan: v.literal(2),
@@ -444,17 +401,7 @@ export const planBundle = v.object({
   ),
 });
 
-export type ParsedUser = v.InferOutput<typeof userSchema>;
-
 export type ParsedAppStatePatch = v.InferOutput<typeof appStatePatch>;
-
-export type ParsedPlanBundle = v.InferOutput<typeof planBundle>;
-
-export type AdminLiveInfo = v.InferOutput<typeof adminLiveInfo>;
-
-export type AdminUser = v.InferOutput<typeof adminUser>;
-
-export type AdminRoutineSummary = v.InferOutput<typeof adminRoutineSummary>;
 
 export type AdminUsersResponse = v.InferOutput<typeof adminUsersResponse>;
 
@@ -491,11 +438,6 @@ export function parseStoredState(raw: string | null): ParsedAppStatePatch | null
   } catch {
     return null;
   }
-}
-
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- Public account parser delegates immediately to userSchema while preserving the shared payload-error contract.
-export function parseUser(payload: unknown): User {
-  return parsePayload(userSchema, payload);
 }
 
 export type { PlanBundle };

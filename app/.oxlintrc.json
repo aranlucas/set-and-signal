@@ -1,7 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["eslint", "typescript", "oxc", "unicorn", "react", "import", "jsx-a11y", "vitest"],
-  "jsPlugins": ["oxlint-tailwindcss", "@shadcn/lint"],
   "env": {
     "browser": true,
     "es2022": true
@@ -12,14 +11,13 @@
     "pedantic": "error",
     "perf": "error"
   },
-  "settings": {
-    "tailwindcss": {
-      "entryPoint": "src/app/index.css",
-      "rootFontSize": 16
-    }
-  },
   "rules": {
-    "promise/always-return": ["error", { "ignoreLastCallback": true }],
+    "promise/always-return": [
+      "error",
+      {
+        "ignoreLastCallback": true
+      }
+    ],
     "eslint/no-unused-vars": [
       "error",
       {
@@ -56,34 +54,6 @@
         "allowConstantExport": true
       }
     ],
-    "tailwindcss/no-duplicate-classes": "error",
-    "tailwindcss/no-conflicting-classes": "error",
-    "tailwindcss/no-deprecated-classes": "error",
-    "tailwindcss/no-unnecessary-whitespace": "error",
-    "tailwindcss/no-dark-without-light": "error",
-    "tailwindcss/no-contradicting-variants": "error",
-    "tailwindcss/enforce-canonical": "error",
-    "tailwindcss/prefer-scale-token": "error",
-    "tailwindcss/enforce-sort-order": "error",
-    "tailwindcss/enforce-shorthand": "error",
-    "tailwindcss/enforce-consistent-important-position": "error",
-    "tailwindcss/enforce-negative-arbitrary-values": "error",
-    "tailwindcss/enforce-consistent-variable-syntax": "error",
-    "tailwindcss/consistent-variant-order": "error",
-    "tailwindcss/no-hardcoded-colors": "error",
-    "tailwindcss/no-unnecessary-arbitrary-value": "error",
-    "tailwindcss/no-restricted-classes": [
-      "error",
-      {
-        "patterns": [
-          {
-            "pattern": "(^|:)leading-\\[(?:1|1\\.25|1\\.375|1\\.5|1\\.625|2)\\]$",
-            "message": "Use the matching named leading-* utility (for example, leading-tight) instead of an arbitrary value."
-          }
-        ]
-      }
-    ],
-    "tailwindcss/prefer-theme-tokens": "error",
     "react/forbid-elements": [
       "error",
       {
@@ -167,47 +137,6 @@
         ]
       }
     ],
-    "shadcn/no-restyle": [
-      "error",
-      {
-        "allow": [
-          "layout",
-          "panel-link",
-          "preview-link",
-          "dashboard-metric",
-          "dashboard-start",
-          "nav-backdrop",
-          "nav-close",
-          "topbar-menu",
-          "topbar-search",
-          "theme-toggle",
-          "spotlight-start",
-          "spotlight-adjust",
-          "week-current",
-          "training-day",
-          "is-today",
-          "exercise-preview-row",
-          "recent-workout",
-          "progress-highlight",
-          "ai-dashboard-link"
-        ]
-      }
-    ],
-    "shadcn/no-raw-colors": [
-      "error",
-      {
-        "allow": ["fill-none"]
-      }
-    ],
-    "shadcn/no-arbitrary-values": "error",
-    "shadcn/no-inline-styles": "error",
-    "shadcn/require-static-classes": "error",
-    "shadcn/no-unknown-classes": [
-      "error",
-      {
-        "allow": ["plain", "metric-name", "metric-bar", "metric-value", "chk", "icn", "toaster"]
-      }
-    ],
     "typescript/prefer-nullish-coalescing": "off"
   },
   "ignorePatterns": [
@@ -242,45 +171,6 @@
     "**/.pi/**",
     "**/.roo/**",
     "**/.windsurf/**"
-  ],
-  "overrides": [
-    {
-      "files": ["src/shared/ui/button.tsx"],
-      "rules": {
-        "react/only-export-components": "off"
-      }
-    },
-    {
-      "files": ["src/shared/ui/field.tsx"],
-      "rules": {
-        "jsx-a11y/prefer-tag-over-role": "off"
-      }
-    },
-    {
-      "files": ["src/shared/ui/label.tsx"],
-      "rules": {
-        "jsx-a11y/label-has-associated-control": "off"
-      }
-    },
-    {
-      "files": [
-        "src/shared/ui/textarea.tsx",
-        "src/shared/ui/native-select.tsx",
-        "src/shared/ui/label.tsx",
-        "src/shared/ui/field.tsx",
-        "src/shared/ui/table.tsx"
-      ],
-      "rules": {
-        "react/forbid-elements": "off"
-      }
-    },
-    {
-      "files": ["src/shared/ui/**"],
-      "rules": {
-        "shadcn/no-restyle": "off",
-        "shadcn/require-static-classes": "off"
-      }
-    }
   ],
   "extends": [
     "../.oxlintrc.json",

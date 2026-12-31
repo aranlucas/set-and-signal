@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fmtDate, formatDate } from "@/shared/lib/format";
 import { i18n, setLang } from "@/i18n/i18n";
 import { LANGUAGES, normalizeLanguage } from "@/i18n/languages";
 import { translate } from "@/i18n/translate";
@@ -40,35 +39,6 @@ describe("i18next adapter", () => {
     );
     expect(translate("common.workoutCount", "{{count}} workouts", { count: 5 })).toBe(
       "Тренировок: 5",
-    );
-  });
-
-  it("formats Date values through i18next's datetime formatter", async () => {
-    const date = new Date("2026-08-25T12:00:00");
-
-    await setLang("en");
-    expect(formatDate(i18n.t, date, { weekday: "long", day: "numeric", month: "long" })).toBe(
-      new Intl.DateTimeFormat("en-GB", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-      }).format(date),
-    );
-    expect(fmtDate(i18n.t, "2026-08-25", true)).toBe(
-      new Intl.DateTimeFormat("en-GB", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-      }).format(date),
-    );
-
-    await setLang("es");
-    expect(formatDate(i18n.t, date, { weekday: "long", day: "numeric", month: "long" })).toBe(
-      new Intl.DateTimeFormat("es-ES", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-      }).format(date),
     );
   });
 

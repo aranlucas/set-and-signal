@@ -1,4 +1,3 @@
-import { media } from "./media";
 import * as validation from "valibot";
 import { EXDB } from "@/generated/exercises-data.js";
 import {
@@ -43,8 +42,6 @@ export type ExerciseSearchFilters = {
 registerExerciseCatalog(EXDB);
 
 export { EXDB, EXIDX, registerCustom };
-
-export const BODYPARTS: string[] = [...new Set(EXDB.map((e) => e.bp))].toSorted();
 
 // Equipment options present in a given list of exercises, most common first (issue #6).
 // Deriving them from the *already filtered* list keeps the chip row short and means
@@ -143,23 +140,6 @@ export function searchExercises<T extends SearchableExercise>(
     .toSorted((left, right) => left.score - right.score || left.index - right.index)
     .map(({ exercise }) => exercise);
 }
-
-// Exercise media stays outside the public source snapshot because the upstream visual assets
-// have separate attribution/redistribution terms. The default is a pinned, cacheable CDN copy;
-// deployments can override both bases at build time with an approved media host.
-const MEDIA_COMMIT = "7455efae41b330c265e7cd4b78dfa848e7ce5ebd";
-
-const MEDIA_CDN = `https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@${MEDIA_COMMIT}`;
-
-const IMG_BASE = validation.is(validation.string(), media.image)
-  ? media.image
-  : `${MEDIA_CDN}/images/`;
-
-const GIF_BASE = validation.is(validation.string(), media.gif) ? media.gif : `${MEDIA_CDN}/videos/`;
-
-export const imgSrc = (ex: Exercise) => IMG_BASE + ex.img;
-
-export const gifSrc = (ex: Exercise) => GIF_BASE + ex.gif;
 
 // Cardio exercises log time + speed instead of weight × reps.
 export const isCardio = (idOrEx: string | IsCardioProps | null | undefined) =>

@@ -1,14 +1,8 @@
 // Pure helpers over the app state (ported 1:1 from the vanilla app).
-import { isoOf, weekKey, fmtNum } from "@/shared/lib/format.js";
-import { isBarbellEq, isCardio, isBodyweightEq } from "@/domain/exercises/exercise-metadata.js";
+import { fmtNum } from "@/shared/lib/format.js";
+import { isBarbellEq, isCardio, isBodyweightEq } from "@/domain/exercises/exercises.js";
 import { barWeightFor } from "@/domain/training/plates.js";
-import { translate } from "@/i18n/translate.js";
 import type {
-  ActiveWorkout,
-  AppState,
-  BodyweightEntry,
-  EffortKind,
-  EffortScale,
   ExConfig,
   Id,
   IsoDate,
@@ -20,8 +14,6 @@ import type {
   PlateSetup,
   Unit,
 } from "@/shared/lib/types.js";
-
-type EffortOfProps = { effort?: EffortScale | null };
 
 type CleanupSgResult = { sg?: string };
 
@@ -39,8 +31,6 @@ type BuildSetsProps = {
 };
 
 type SupersetUnitsProps = { sg?: string };
-
-type StreakWeeksProps = { workouts: WorkoutLike[] };
 
 // Configs arrive from plans, workouts, backups and tests where `mode` may be any string;
 // the valid values are picked off and everything else falls back to the body part.
@@ -123,67 +113,13 @@ export function fmtSec(sec?: number | null): string {
 // their own fields: RIR counts the reps still in the tank, RPE reads the same effort off a
 // 10-point scale from the top (RPE 8 ≈ RIR 2). A set logged on one scale is never silently
 // rewritten as the other — switching the setting changes what new sets ask for, nothing else.
-// `min`..`max` is the range the stepper walks. RIR bottoms out at 0 (a set taken to failure);
-// RPE bottoms out at 6, since the scale is only meaningful for working sets and anything
-// lighter is a warm-up nobody rates.
-export interface EffortDef {
-  f: "rir" | "rpe";
-  hd: string;
-  step: number;
-  min: number;
-  max: number;
-}
-
-export const EFFORT: Record<EffortKind, EffortDef> = {
-  rir: { f: "rir", hd: "RIR", step: 0.5, min: 0, max: 10 },
-  rpe: { f: "rpe", hd: "RPE", step: 0.5, min: 6, max: 10 },
-};
-
-// One tap of an effort stepper. Empty is not 0 — an unlogged effort must not become "went to
-// failure" from one stray tap — so − on an empty cell leaves it empty, and + starts at the
-// bottom of the scale and walks up from there in even steps. Stepping back off the bottom
-// clears the cell again, so a mistap is undoable. null means "nothing logged"; the caller
-// stores that by dropping the key rather than writing a null.
-export function stepEffort(
-  kind: EffortScale | undefined,
-  cur: number | null | undefined,
-  dir: number,
-): number | null {
-  const scale = kind && kind !== "none" ? EFFORT[kind] : null;
-
-  if (!scale) {
-    return cur ?? null;
-  }
-
-  if (cur == null) {
-    return dir < 0 ? null : scale.min;
-  }
-
-  const nextValue = Math.round((cur + dir * scale.step) * 100) / 100;
-
-  if (dir < 0 && nextValue < scale.min) {
-    return null;
-  }
-
-  // only the ceiling is enforced on the way up: a value typed below the floor (nothing stops
-  // someone entering RPE 3) still steps in even increments instead of snapping to the floor.
-  return dir > 0 ? Math.min(scale.max, nextValue) : Math.max(scale.min, nextValue);
-}
-
-// A typed effort is capped but not floored — clamping up while someone types "10" would turn
-// the first keystroke into the floor and fight the input.
-export const capEffort = (kind: EffortScale | undefined, v?: number | null) =>
-  v == null || !kind || kind === "none" ? v : Math.min(EFFORT[kind].max, v);
-
-/** The configured scale, or no effort column until a scale is chosen. */
-export const effortOf = (profile?: EffortOfProps | null): EffortScale => profile?.effort ?? "none";
-
 // The "(RIR 2)" / "(RPE 8)" tail on a set summary, empty when nothing was logged.
 const effortTail = (s: SetFields): string => {
-  const k = s.rir == null ? (s.rpe != null ? "rpe" : null) : "rir";
-  const v = k && (k === "rir" ? s.rir : s.rpe);
+  if (s.rir != null) {
+    return ` (RIR ${fmtNum(s.rir)})`;
+  }
 
-  return k && v != null ? ` (${EFFORT[k].hd} ${fmtNum(v)})` : "";
+  return s.rpe != null ? ` (RPE ${fmtNum(s.rpe)})` : "";
 };
 
 // One-line summary of a logged set. `cfg` carries the mode when the caller has it (a routine
@@ -238,33 +174,6 @@ export function defaultConfig(id: Id, mode?: Mode, barWeight = 0): Omit<ExConfig
   }
 
   return { sets: 3, reps: 10, weight: startingWeight, mode: "reps", ...bodyweightDefaults };
-}
-
-// One-line summary of a planned exercise ("3 × 10 · 60 kg"), shared by the routine editor
-// and the plan export so a mode is described the same way everywhere.
-export function exLine(cfg: AnyConfig, unit: string): string {
-  const mode = modeOf(cfg);
-  const n = cfg.sets || 1;
-  // Added weight reads as added: "+10 kg" on a dip belt, "60 kg" on a barbell.
-  const load = cfg.weight ? " · " + (isBw(cfg) ? "+" : "") + fmtNum(cfg.weight) + " " + unit : "";
-
-  if (mode === "cardio") {
-    return `${n} × ${cfg.min || 20} min @ ${fmtNum(cfg.speed || 8)} km/h`;
-  }
-
-  if (mode === "time") {
-    return `${n} × ${fmtSec(cfg.sec || 45)}${load}`;
-  }
-
-  // This is the line with room for it, so the split is spelled out: "3 × 16 · 8/side".
-  const split = isPerSide(cfg)
-    ? " · " +
-      translate("exercise.measurement.side", "{{reps}}/side", {
-        reps: fmtNum(sideReps(cfg.reps)),
-      })
-    : "";
-
-  return `${n} × ${String(cfg.reps)}${load}${split}`;
 }
 
 // Drop superset ids that no longer have an adjacent partner (after unlink/reorder/remove).
@@ -364,26 +273,6 @@ function entryBestWeight(entry: WorkoutLike["entries"][number], bestWeight: numb
 
   return entry.topW && entry.topW > bestWeight ? entry.topW : bestWeight;
 }
-
-// List views can look up every exercise without rescanning history for each row.
-export function bestWeightsFor(workouts: WorkoutLike[]): Map<Id, number> {
-  const weights = new Map<Id, number>();
-
-  for (const workout of workouts) {
-    for (const entry of workout.entries) {
-      weights.set(entry.id, entryBestWeight(entry, weights.get(entry.id) ?? 0));
-    }
-  }
-
-  return weights;
-}
-
-export {
-  effectiveRoutine,
-  effectiveRoutineId,
-  effectiveRoutineIds,
-  effectiveSessions,
-} from "@/domain/training/schedule.js";
 
 export function buildSets(state: BuildSetsProps, cfg: ExConfig): LoggedSet[] {
   const last = lastEntryFor(state, cfg.id);
@@ -485,27 +374,6 @@ export function setsDone(w: Pick<WorkoutLike, "entries">): number {
   return n;
 }
 
-export function setsDoneActive(
-  activeWorkout: Pick<ActiveWorkout, "entries"> | null | undefined,
-): number {
-  let n = 0;
-
-  if (activeWorkout) {
-    for (const entry of activeWorkout.entries) {
-      for (const set of working(entry.sets)) {
-        if (set.done) {
-          n++;
-        }
-      }
-    }
-  }
-
-  return n;
-}
-
-export const lastBW = (appState: Pick<AppState, "bodyweight">): BodyweightEntry | null =>
-  appState.bodyweight.at(-1) ?? null;
-
 // Group consecutive items sharing a superset id (sg) into "units" of indices.
 // items may be routine exercises ({sg}) or active-workout entries ({sg}).
 export function supersetUnits(items: ReadonlyArray<SupersetUnitsProps>): number[][] {
@@ -526,28 +394,4 @@ export function supersetUnits(items: ReadonlyArray<SupersetUnitsProps>): number[
 
 export function unitOf(units: number[][], idx: number): number[] {
   return units.find((u) => u.includes(idx)) || [idx];
-}
-
-export function streakWeeks(state: StreakWeeksProps): number {
-  if (state.workouts.length === 0) {
-    return 0;
-  }
-
-  const weeks = new Set(state.workouts.map((workout) => weekKey(workout.d)));
-  let streak = 0;
-  const cur = new Date();
-
-  for (let i = 0; i < 520; i++) {
-    const week = weekKey(isoOf(cur));
-
-    if (weeks.has(week)) {
-      streak++;
-    } else if (i > 0) {
-      break;
-    }
-
-    cur.setDate(cur.getDate() - 7);
-  }
-
-  return streak;
 }

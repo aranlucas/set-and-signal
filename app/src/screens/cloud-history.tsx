@@ -1,4 +1,4 @@
-import catalog from "@set-and-signal/training/catalog";
+import { EXDB } from "@/domain/exercises/exercises";
 import { useMemo, useState, type ReactNode } from "react";
 import { Action, Caption, Heading, Page, Panel } from "../components/ui";
 import { notify } from "../data/notices";
@@ -60,7 +60,7 @@ export function CloudHistory({ children }: CloudHistoryProps) {
           {workout.entries.map((entry) => (
             <Caption
               key={entry.id}
-            >{`${entry.muscleSnapshot?.n ?? catalog.find((exercise) => exercise.id === entry.id)?.n ?? entry.id}: ${entry.sets
+            >{`${entry.muscleSnapshot?.n ?? EXDB.find((exercise) => exercise.id === entry.id)?.n ?? entry.id}: ${entry.sets
               .filter((set) => set.done)
               .map((set) =>
                 set.r !== undefined

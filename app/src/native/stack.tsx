@@ -1,4 +1,3 @@
-/* oxlint-disable shadcn/no-inline-styles -- Expo UI translates these dynamic styles via React Native Web. */
 import { useCallback } from "react";
 import { Button, Column, Row, Text } from "@expo/ui";
 import type { LabelProps, StackProps, ProgressProps } from "./stack-types";

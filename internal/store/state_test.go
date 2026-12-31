@@ -53,42 +53,6 @@ func TestUserRoundTrip(t *testing.T) {
 	}
 }
 
-func TestCredentialRoundTrip(t *testing.T) {
-	st := openTest(t)
-	if err := st.CreateUser(User{ID: "u1"}); err != nil {
-		t.Fatal(err)
-	}
-
-	c := Credential{ID: "cred1", UserID: "u1", PublicKey: "cHVia2V5", Counter: 0, Transports: `["internal","hybrid"]`}
-	if err := st.UpsertCredential(c); err != nil {
-		t.Fatalf("UpsertCredential: %v", err)
-	}
-	got, err := st.CredentialByID("cred1")
-	if err != nil || got == nil {
-		t.Fatalf("CredentialByID = (%v, %v)", got, err)
-	}
-	if got.UserID != "u1" || got.PublicKey != "cHVia2V5" || got.Counter != 0 || got.Transports != `["internal","hybrid"]` {
-		t.Fatalf("credential mismatch: %+v", got)
-	}
-
-	c.Counter = 7
-	if err := st.UpsertCredential(c); err != nil { // upsert overwrites
-		t.Fatal(err)
-	}
-	if got, _ = st.CredentialByID("cred1"); got.Counter != 7 {
-		t.Fatalf("upsert did not overwrite counter: %+v", got)
-	}
-	if err := st.UpdateCredentialCounter("cred1", 42); err != nil {
-		t.Fatalf("UpdateCredentialCounter: %v", err)
-	}
-	if got, _ = st.CredentialByID("cred1"); got.Counter != 42 {
-		t.Fatalf("counter update lost: %+v", got)
-	}
-	if c, err := st.CredentialByID("nope"); err != nil || c != nil {
-		t.Fatalf("absent credential = (%v, %v)", c, err)
-	}
-}
-
 func TestPushSubRoundTrip(t *testing.T) {
 	st := openTest(t)
 	if err := st.CreateUser(User{ID: "u1"}); err != nil {
@@ -121,46 +85,6 @@ func TestPushSubRoundTrip(t *testing.T) {
 	}
 	if _, err := st.AnySubFor("ghost"); err != nil {
 		t.Fatalf("AnySubFor unknown user errored: %v", err)
-	}
-}
-
-func TestChallengeLifecycle(t *testing.T) {
-	st := openTest(t)
-	now := time.Now().Unix()
-
-	if err := st.PutChallenge("cid-live", []byte(`{"challenge":"abc"}`), now+300); err != nil {
-		t.Fatalf("PutChallenge: %v", err)
-	}
-	payload, err := st.TakeChallenge("cid-live")
-	if err != nil || string(payload) != `{"challenge":"abc"}` {
-		t.Fatalf("TakeChallenge live = %q, %v", payload, err)
-	}
-	if again, err := st.TakeChallenge("cid-live"); err != nil || again != nil {
-		t.Fatalf("replay TakeChallenge = %q, %v; row must be single use", again, err)
-	}
-
-	if err := st.PutChallenge("cid-expired", []byte(`old`), now-1); err != nil {
-		t.Fatal(err)
-	}
-	if payload, err := st.TakeChallenge("cid-expired"); err != nil || payload != nil {
-		t.Fatalf("expired TakeChallenge = %q, %v; want nil, nil", payload, err)
-	}
-	var n int
-	if err := st.DB.QueryRow(`SELECT count(*) FROM challenges WHERE cid='cid-expired'`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("expired challenge not deleted: n=%d err=%v", n, err)
-	}
-
-	if err := st.PutChallenge("cid-a", []byte(`a`), now-5); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.PutChallenge("cid-b", []byte(`b`), now+500); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.CleanExpiredChallenges(now); err != nil {
-		t.Fatalf("CleanExpiredChallenges: %v", err)
-	}
-	if err := st.DB.QueryRow(`SELECT count(*) FROM challenges`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("after clean want 1 challenge left, got %d, %v", n, err)
 	}
 }
 

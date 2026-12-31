@@ -49,22 +49,6 @@ export function effectiveSessions(appState: ScheduleState, iso: IsoDate): DaySes
   return weekSessions(appState, weekday);
 }
 
-export function effectiveRoutineIds(appState: ScheduleState, iso: IsoDate): Id[] {
-  return effectiveSessions(appState, iso).map((session) => session.routineId);
-}
-
-/** First planned routine id for `iso`, or null when rest / none. */
-export function effectiveRoutineId(appState: ScheduleState, iso: IsoDate): Id | null {
-  return effectiveRoutineIds(appState, iso)[0] ?? null;
-}
-
-/** First planned routine object for `iso` (convenience for single-CTA flows). */
-export function effectiveRoutine(appState: ScheduleState, iso: IsoDate): Routine | null {
-  const id = effectiveRoutineId(appState, iso);
-
-  return id ? (appState.routines.find((routine) => routine.id === id) ?? null) : null;
-}
-
 export interface PlannedSession extends DaySession {
   key: string;
   routine: Routine;
@@ -107,10 +91,4 @@ export function sessionProgress(appState: ScheduleProgress, iso: IsoDate): Plann
       }),
     ];
   });
-}
-
-export function nextPlannedRoutine(appState: ScheduleProgress, iso: IsoDate): Routine | null {
-  const next = sessionProgress(appState, iso).find((session) => !session.completed);
-
-  return next?.routine ?? null;
 }
