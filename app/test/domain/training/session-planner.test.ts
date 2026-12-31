@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { EXIDX } from "@/domain/exercises/exercises";
-import { DEFAULT_APP_STATE } from "@/domain/training/default-state";
 import {
   adaptSession,
   availableAlternatives,
-  canUndoSessionCopy,
   createSessionRoutine,
   estimateSessionMinutes,
   fitSession,
@@ -186,23 +184,5 @@ describe("equipment and time session planning", () => {
     expect(validSessionConfig({ id: "0662", sets: 2, reps: 1.5 })).toBe(false);
     expect(validSessionConstraints({ ...constraints, restSec: Number.NaN })).toBe(false);
     expect(validSessionConstraints({ ...constraints, equipment: ["all machines"] })).toBe(false);
-  });
-  it("undo only removes an unchanged, unused, unscheduled copy", () => {
-    const copy = createSessionRoutine(
-      source,
-      constraints,
-      adaptSession(source, constraints, fitSession(adaptSession(source, constraints), constraints)),
-      "copy",
-      "Copy",
-    );
-
-    const state = structuredClone(DEFAULT_APP_STATE);
-    state.routines = [source, copy];
-    expect(canUndoSessionCopy(state, copy)).toBe(true);
-    state.week[1] = [{ routineId: copy.id }];
-    expect(canUndoSessionCopy(state, copy)).toBe(false);
-    state.week = {};
-    state.routines[1] = { ...copy, name: "Edited" };
-    expect(canUndoSessionCopy(state, copy)).toBe(false);
   });
 });

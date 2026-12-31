@@ -391,7 +391,6 @@ export async function restoreCloudSession(options: ConvexClientOptions = {}): Pr
     }
 
     session = raw;
-    prepareLocal();
     publish({
       user: session.user,
       base: session.base,
@@ -402,10 +401,6 @@ export async function restoreCloudSession(options: ConvexClientOptions = {}): Pr
   } catch (error) {
     reportFailure(error instanceof Error ? error : new Error("Synchronization paused"));
   }
-}
-
-function prepareLocal() {
-  cloudDatabase();
 }
 
 export function synchronize(): Promise<void> {

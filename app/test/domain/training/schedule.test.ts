@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  nextPlannedRoutine,
-  sessionProgress,
-  effectiveRoutine,
-  effectiveRoutineId,
-  effectiveRoutineIds,
-  effectiveSessions,
-} from "@/domain/training/schedule.js";
+import { sessionProgress, effectiveSessions } from "@/domain/training/schedule.js";
 import type { AppState, Routine, Workout } from "@/shared/lib/types.js";
 
 const routines: Routine[] = [
@@ -32,9 +25,6 @@ describe("effectiveSessions", () => {
       { routineId: "a" },
       { routineId: "b" },
     ]);
-    expect(effectiveRoutineIds(state, "2026-09-14")).toEqual(["a", "b"]);
-    expect(effectiveRoutineId(state, "2026-09-14")).toBe("a");
-    expect(effectiveRoutine(state, "2026-09-14")?.name).toBe("Workout A");
   });
 
   it("drops sessions whose routines no longer exist", () => {
@@ -48,8 +38,6 @@ describe("effectiveSessions", () => {
   it("honors rest overrides with an empty session list", () => {
     const state = scheduleState({ 1: [{ routineId: "a" }] }, { "2026-09-14": { rest: true } });
     expect(effectiveSessions(state, "2026-09-14")).toEqual([]);
-    expect(effectiveRoutineId(state, "2026-09-14")).toBeNull();
-    expect(effectiveRoutine(state, "2026-09-14")).toBeNull();
   });
 
   it("replaces the weekly template when a day override is present", () => {
@@ -67,7 +55,6 @@ describe("effectiveSessions", () => {
   it("treats missing or empty week slots as rest", () => {
     const state = scheduleState({});
     expect(effectiveSessions(state, "2026-09-15")).toEqual([]);
-    expect(effectiveRoutineIds(state, "2026-09-15")).toEqual([]);
   });
 });
 
@@ -92,16 +79,14 @@ describe("session progress", () => {
       workouts: [logged("a"), logged("b", "2026-09-13")],
     };
 
-    expect(nextPlannedRoutine(state, "2026-09-14")?.id).toBe("b");
     state.workouts.push(logged("b"));
     expect(sessionProgress(state, "2026-09-14").map((session) => session.completed)).toEqual([
       true,
       true,
       false,
     ]);
-    expect(nextPlannedRoutine(state, "2026-09-14")?.id).toBe("b");
     state.workouts.push(logged("b"));
-    expect(nextPlannedRoutine(state, "2026-09-14")).toBeNull();
+    expect(sessionProgress(state, "2026-09-14").every((session) => session.completed)).toBe(true);
   });
 
   it("falls back for deleted override routines but preserves an explicitly empty day", () => {
@@ -110,8 +95,8 @@ describe("session progress", () => {
       { "2026-09-14": { sessions: [{ routineId: "deleted" }] } },
     );
 
-    expect(effectiveRoutineIds(state, "2026-09-14")).toEqual(["a"]);
+    expect(effectiveSessions(state, "2026-09-14")).toEqual([{ routineId: "a" }]);
     state.dayPlan["2026-09-14"] = { sessions: [] };
-    expect(effectiveRoutineIds(state, "2026-09-14")).toEqual([]);
+    expect(effectiveSessions(state, "2026-09-14")).toEqual([]);
   });
 });

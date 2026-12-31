@@ -1,6 +1,6 @@
 import { modeOf, supersetUnits } from "@/domain/training/history";
-import { isBodyweightEq } from "@/domain/exercises/exercise-metadata";
-import type { AppState, ExConfig, Routine, SessionPlan } from "@/shared/lib/types";
+import { isBodyweightEq } from "@/domain/exercises/exercises";
+import type { ExConfig, Routine, SessionPlan } from "@/shared/lib/types";
 
 export const SESSION_EQUIPMENT = [
   "dumbbell",
@@ -400,19 +400,4 @@ export function createSessionRoutine(
   };
 
   return { id, name, emoji: source.emoji, prog: "off", ex, sessionPlan };
-}
-
-export function canUndoSessionCopy(state: AppState, copy: Routine) {
-  return (
-    JSON.stringify(state.routines.find((routine) => routine.id === copy.id)) ===
-      JSON.stringify(copy) &&
-    state.active?.routineId !== copy.id &&
-    !state.workouts.some((workout) => workout.routineId === copy.id) &&
-    !Object.values(state.week).some((sessions) =>
-      sessions?.some((session) => session.routineId === copy.id),
-    ) &&
-    !Object.values(state.dayPlan).some(
-      (day) => !day.rest && day.sessions.some((session) => session.routineId === copy.id),
-    )
-  );
 }

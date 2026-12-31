@@ -1,6 +1,6 @@
 import { prescribe, gymExercise } from "@/domain/training/programs";
 import { decode } from "../planner/model";
-import catalog from "@set-and-signal/training/catalog";
+import { EXDB } from "@/domain/exercises/exercises";
 import { useEffect, useMemo, useState } from "react";
 import { Column, Row, Text } from "../components/compose";
 import { weight, fillMaxWidth } from "../components/layout";
@@ -70,7 +70,7 @@ const strengthPlan = (account: HostedProfile, routine: HostedRoutine): StrengthP
       id: cfg.id,
       name:
         account.customEx.find((exercise) => exercise.id === cfg.id)?.n ??
-        catalog.find((exercise) => exercise.id === cfg.id)?.n ??
+        EXDB.find((exercise) => exercise.id === cfg.id)?.n ??
         cfg.id,
       sets: cfg.sets,
       reps: cfg.reps ?? 5,
@@ -107,7 +107,7 @@ function watchPlan(account: HostedProfile, routine: HostedRoutine, raw: string) 
         ...item,
         id: cfg.id,
         name:
-          (cfg.id === item.id ? item.name : (catalog.find((e) => e.id === cfg.id)?.n ?? cfg.id)) +
+          (cfg.id === item.id ? item.name : (EXDB.find((e) => e.id === cfg.id)?.n ?? cfg.id)) +
           " " +
           (j + 1) +
           "/" +

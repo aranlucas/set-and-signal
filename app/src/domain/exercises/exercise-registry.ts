@@ -39,5 +39,3 @@ export function registerCustom(exercises?: readonly CustomEx[] | null) {
     EXIDX[exercise.id] = exercise;
   }
 }
-
-export const registeredCustomExercise = (id: string) => customIndex[id];

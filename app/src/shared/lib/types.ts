@@ -7,8 +7,6 @@ import type { Accent } from "@/shared/lib/accents.js";
 
 export type { Accent } from "@/shared/lib/accents.js";
 
-/* ============================ primitives ============================ */
-
 export type Unit = "kg" | "lb";
 
 export type Theme = "dark" | "light";
@@ -19,13 +17,9 @@ export type GifSize = "full" | "mini";
 
 export type EffortScale = "none" | "rir" | "rpe";
 
-export type EffortKind = "rir" | "rpe";
-
 export type Mode = "reps" | "time" | "cardio";
 
 export type PolicyId = "off" | "linear" | "greyskull" | "double" | "time" | "fivefold";
-
-export type FormulaId = "epley" | "brzycki" | "lombardi";
 
 export type IsoDate = string; // 'YYYY-MM-DD'
 
@@ -44,8 +38,6 @@ export interface DaySession {
 export type DayPlanEntry =
   | { rest: true; sessions?: never }
   | { rest?: false; sessions: DaySession[] };
-
-/* ============================ persisted state ============================ */
 
 export interface Reminder {
   on: boolean;
@@ -128,8 +120,6 @@ export interface AppState {
   _ts?: number; // stamped by persist(); sync ordering
 }
 
-/* ============================ routines & config ============================ */
-
 export interface Routine {
   note?: string;
   id: Id;
@@ -183,8 +173,6 @@ export interface ExConfig {
   sg?: string; // superset group id; needs an adjacent partner (cleanupSg)
 }
 
-/* ============================ sets ============================ */
-
 interface SetBase {
   recordedWeight?: number;
   done: boolean;
@@ -219,8 +207,6 @@ export type LoggedSet = RepsSet | TimeSet | CardioSet;
 
 // A set carries either rir or rpe, never both, never null (cleared = key dropped).
 // No discriminant exists in the data — narrow via modeOf(target) at call sites.
-
-/* ============================ workouts ============================ */
 
 // A completed custom exercise keeps the display name and canonical muscle weights it had at
 // the time of logging. This makes history and recovery durable even after that exercise is
@@ -257,8 +243,6 @@ export interface Workout {
   sessionPlan?: SessionPlan;
 }
 
-/* ============================ active workout ============================ */
-
 export interface ActiveEntry {
   slot?: number;
   edited?: boolean;
@@ -287,8 +271,6 @@ export interface ActiveWorkout {
   restUntil?: number;
   sessionPlan?: SessionPlan;
 }
-
-/* ============================ progression ============================ */
 
 export type PrescriptionKind = "first" | "up" | "hold" | "deload" | "off";
 
@@ -322,8 +304,6 @@ export interface SessionRead {
   reps?: number[];
 }
 
-/* ============================ exercises ============================ */
-
 export interface Exercise {
   id: Id;
   n: string; // name
@@ -348,8 +328,6 @@ export interface CustomEx {
   eq?: string; // 'custom'
   tg?: string;
 }
-
-/* ============================ plan share bundle ============================ */
 
 export interface PlanBundleRoutine {
   note?: string;
@@ -376,8 +354,6 @@ export interface PlanBundle {
   customEx: PlanBundleCustom[];
 }
 
-/* ============================ curated templates ============================ */
-
 export type CuratedItem =
   | [exId: Id, sets: number, reps: number]
   | { id: Id; sets: number; min: number; speed: number };
@@ -390,35 +366,4 @@ export interface CuratedPlan {
   prog?: PolicyId;
   week: Record<number, number>; // weekday -> index into routines
   routines: [name: string, emoji: string, items: CuratedItem[]][];
-}
-
-/* ============================ UI store shapes ============================ */
-
-export type SheetClose = () => Promise<void>;
-
-export interface Timer {
-  left: number;
-  total: number;
-  endsAt: number;
-}
-
-export interface WorkTimer extends Timer {
-  label: string;
-}
-
-/* ============================ store surface ============================ */
-
-// The API's auth responses intentionally expose only this small public identity shape.
-// Internal server fields never cross the browser boundary.
-export interface User {
-  id: string;
-  name: string;
-  admin?: boolean;
-}
-
-export interface StoreState {
-  appState: AppState;
-  user: User | null;
-  isGuest: boolean;
-  isReady: boolean;
 }
