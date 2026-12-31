@@ -14,7 +14,10 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "lint": "pnpm -w exec oxlint --config app/oxlint.policy.config.ts packages/training",
+    "format": "pnpm -w exec oxfmt --config oxfmt.config.ts --write packages/training"
   },
   "dependencies": {
     "valibot": "^1.6.0",
