@@ -1,11 +1,11 @@
-import catalog from "@set-and-signal/training/catalog";
+import { EXDB } from "@/domain/exercises/exercises";
 import { useMemo, useState } from "react";
 import { Action, Caption, Heading, Page, Panel } from "../components/ui";
 import { useCloud } from "../data/cloud";
 import { hostedProfileSchema } from "../domain/hosted";
 import { ProgressScreen } from "./progress-screen";
 
-const catalogNames = new Map(catalog.map((exercise) => [exercise.id, exercise.n]));
+const catalogNames = new Map(EXDB.map((exercise) => [exercise.id, exercise.n]));
 
 export function CloudProgressScreen() {
   const cloud = useCloud();

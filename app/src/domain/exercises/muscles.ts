@@ -7,9 +7,7 @@ import * as validation from "valibot";
 // primary and forty secondary spellings collapse onto the eighteen muscles the body
 // map can actually draw, via ALIAS below. Anything genuinely undrawable (hands,
 // ankles, "cardiovascular system") maps to null and is dropped rather than guessed at.
-import { exerciseMetadata } from "@/domain/exercises/exercise-metadata";
-import { isWarmup } from "@/domain/training/history";
-import type { LoggedSet, MuscleSnapshot, WorkoutEntry } from "@/shared/lib/types";
+import type { MuscleSnapshot } from "@/shared/lib/types";
 
 type MusclesOfProps = {
   tg?: string;
@@ -19,19 +17,6 @@ type MusclesOfProps = {
 };
 
 type ExerciseMuscleSnapshotProps = { n?: string; bp?: string; tg?: string; sm?: readonly string[] };
-
-type LoadOfProps = {
-  id: string;
-  sets: number;
-  exercise?: Parameters<typeof musclesOf>[0] | null;
-  muscleSnapshot?: MuscleSnapshot | null;
-};
-
-type LoadOfWorkoutsProps = {
-  entries?: ReadonlyArray<Pick<WorkoutEntry, "id" | "sets" | "muscleSnapshot">>;
-};
-
-type LoadOfRoutineProps = { ex?: ReadonlyArray<{ id: string; sets: number }> };
 
 // The muscles a map can shade, in head-to-toe order — also the order of any list
 // built from them, so "what am I neglecting" reads top-down like a body.
@@ -57,9 +42,6 @@ export const MUSCLES = [
 ] as const;
 
 export type MuscleSlug = (typeof MUSCLES)[number];
-
-// Drawn as the silhouette, never shaded: they carry no training load.
-export const INERT = ["head", "hair", "neck", "hands", "feet", "knees", "ankles"];
 
 // Every spelling that occurs in the dataset's `tg` and `sm` fields. null = not drawable.
 const ALIAS = new Map<string, MuscleSlug | null>(
@@ -213,116 +195,4 @@ export function exerciseMuscleSnapshot(
   }
 
   return snapshot;
-}
-
-/**
- * Training load per muscle, in "effective sets".
- * `items` is [{ id, sets }] — sets being a count, so a 4×8 bench press weighs four
- * times a single set. Volume in kg is deliberately not used: 100 kg of leg press
- * against 12 kg of lateral raise says nothing about which muscle worked harder.
- */
-export function loadOf(items: ReadonlyArray<LoadOfProps>): Partial<Record<MuscleSlug, number>> {
-  const load: Partial<Record<MuscleSlug, number>> = {};
-
-  for (const item of items) {
-    const { id, sets } = item;
-
-    if (!sets) {
-      continue;
-    }
-
-    const snapshot = item.muscleSnapshot;
-
-    const snapshotHasWeights =
-      !!snapshot?.muscleWeights && Object.keys(snapshot.muscleWeights).length > 0;
-
-    const source = snapshotHasWeights
-      ? snapshot
-      : item.exercise || exerciseMetadata(id) || snapshot;
-
-    const exerciseLoad = musclesOf(source);
-
-    for (const slug of MUSCLES) {
-      const contribution = exerciseLoad[slug] || 0;
-
-      if (contribution > 0) {
-        load[slug] = (load[slug] || 0) + contribution * sets;
-      }
-    }
-  }
-
-  return load;
-}
-
-/**
- * Load for finished workouts (only sets actually ticked off count). `pick` narrows that
- * further — the map can then answer "where did the *hard* sets go", which is a different
- * question from where the sets went: a muscle can lead on volume and still never be trained
- * near failure.
- */
-export const loadOfWorkouts = (
-  workouts: ReadonlyArray<LoadOfWorkoutsProps> | null | undefined,
-  pick?: (s: LoggedSet) => boolean,
-) =>
-  loadOf(
-    (workouts || []).flatMap((workout) =>
-      (workout.entries || []).map((entry) => ({
-        id: entry.id,
-        muscleSnapshot: entry.muscleSnapshot,
-        sets: (entry.sets || []).filter((set) => set.done && !isWarmup(set) && (!pick || pick(set)))
-          .length,
-      })),
-    ),
-  );
-
-/** Load a routine *would* produce, from its planned set counts. */
-export const loadOfRoutine = (routine: LoadOfRoutineProps | null | undefined) =>
-  loadOf((routine?.ex || []).map((c) => ({ id: c.id, sets: c.sets || 1 })));
-
-/**
- * Shade buckets 0–4 per muscle, relative to the hardest-worked muscle in the same
- * window. Relative rather than absolute on purpose: the map answers "is my training
- * balanced", which only means anything as a comparison within one period.
- */
-export function levelsOf(load: Partial<Record<MuscleSlug, number>>): Record<MuscleSlug, number> {
-  const max = Math.max(0, ...MUSCLES.map((m) => load[m] || 0));
-
-  const lv: Record<MuscleSlug, number> = {
-    abs: 0,
-    adductors: 0,
-    biceps: 0,
-    calves: 0,
-    chest: 0,
-    deltoids: 0,
-    forearm: 0,
-    gluteal: 0,
-    hamstring: 0,
-    "hip-flexors": 0,
-    "lower-back": 0,
-    obliques: 0,
-    quadriceps: 0,
-    serratus: 0,
-    tibialis: 0,
-    trapezius: 0,
-    triceps: 0,
-    "upper-back": 0,
-  };
-
-  for (const m of MUSCLES) {
-    const v = load[m] || 0;
-    lv[m] = v ? (max <= 0 ? 0 : Math.max(1, Math.min(4, Math.ceil((v / max) * 4)))) : 0;
-  }
-
-  return lv;
-}
-
-/** Muscles sorted hardest-worked first; untrained ones last, in body order. */
-export function rankOf(load: Partial<Record<MuscleSlug, number>>) {
-  const worked = MUSCLES.filter((muscle) => (load[muscle] || 0) > 0).toSorted(
-    (left, right) => (load[right] || 0) - (load[left] || 0),
-  );
-
-  const missed = MUSCLES.filter((muscle) => (load[muscle] || 0) <= 0);
-
-  return { worked, missed };
 }

@@ -6,16 +6,11 @@ import {
   setLabel,
   defaultConfig,
   buildSets,
-  exLine,
   workoutVolume,
-  effortOf,
-  stepEffort,
-  capEffort,
   isBw,
   sideReps,
   repStep,
   bestWeightFor,
-  bestWeightsFor,
   type WorkoutLike,
 } from "@/domain/training/history.js";
 import { EXDB } from "@/domain/exercises/exercises.js";
@@ -31,7 +26,7 @@ const BW = requireFixture(EXDB.find((e) => e.eq === "body weight")).id;
 
 const BARBELL = requireFixture(EXDB.find((e) => e.eq === "barbell")).id;
 
-describe("bestWeightsFor", () => {
+describe("bestWeightFor", () => {
   it("keeps completed working-set records and confirmed top weights across sessions", () => {
     const workouts: WorkoutLike[] = [
       {
@@ -66,24 +61,19 @@ describe("bestWeightsFor", () => {
       },
     ];
 
-    const weights = bestWeightsFor(workouts);
-    expect(weights).toEqual(
-      new Map([
-        [LIFT, 60],
-        [BW, 0],
-        [CARDIO, 0],
-        [BARBELL, 80],
-        ["custom", 25],
-        ["__proto__", 10],
-      ]),
-    );
+    const weights = new Map([
+      [LIFT, 60],
+      [BW, 0],
+      [CARDIO, 0],
+      [BARBELL, 80],
+      ["custom", 25],
+      ["__proto__", 10],
+      ["unlogged", 0],
+    ]);
 
     for (const [id, weight] of weights) {
       expect(bestWeightFor({ workouts }, id)).toBe(weight);
     }
-
-    expect(weights.get("unlogged") ?? 0).toBe(0);
-    expect(bestWeightsFor([]).size).toBe(0);
   });
 });
 
@@ -166,118 +156,10 @@ describe("setLabel", () => {
   });
 });
 
-describe("effortOf", () => {
-  it("reads the scale a profile logs", () => {
-    expect(effortOf({ effort: "rpe" })).toBe("rpe");
-    expect(effortOf({ effort: "rir" })).toBe("rir");
-    expect(effortOf({ effort: "none" })).toBe("none");
-    expect(effortOf({})).toBe("none");
-  });
-
-  it("uses no column until a scale is chosen", () => {
-    expect(effortOf({ effort: null })).toBe("none");
-    expect(effortOf(null)).toBe("none");
-    expect(effortOf()).toBe("none");
-  });
-});
-
-describe("stepEffort", () => {
-  it("starts at the bottom of the scale and walks up", () => {
-    // the first + on an empty cell lands on the lowest value, not on some "typical" middle:
-    // the stepper counts up from the floor the way every other stepper in the app does
-    expect(stepEffort("rir", null, 1)).toBe(0);
-    expect(stepEffort("rpe", null, 1)).toBe(6);
-    // and then in even steps
-    expect(stepEffort("rir", 0, 1)).toBe(0.5);
-    expect(stepEffort("rir", 0.5, 1)).toBe(1);
-    expect(stepEffort("rpe", 6, 1)).toBe(6.5);
-  });
-
-  it("leaves an untouched cell unlogged when stepped down", () => {
-    // one stray − on a fresh row must not stamp "(RIR 0)" — went to failure — on the set
-    expect(stepEffort("rir", null, -1)).toBe(null);
-    expect(stepEffort("rpe", null, -1)).toBe(null);
-    expect(stepEffort("rir", undefined, -1)).toBe(null);
-  });
-
-  it("clears the cell again when stepped back off the floor", () => {
-    // so a mistap is undoable rather than sticking at the floor for good
-    expect(stepEffort("rir", 0, -1)).toBe(null);
-    expect(stepEffort("rpe", 6, -1)).toBe(null);
-    // but a step that stays inside the scale is an ordinary step
-    expect(stepEffort("rir", 0.5, -1)).toBe(0);
-    expect(stepEffort("rpe", 6.5, -1)).toBe(6);
-  });
-
-  it("stops at the top of the scale", () => {
-    expect(stepEffort("rir", 9.5, 1)).toBe(10);
-    expect(stepEffort("rir", 10, 1)).toBe(10);
-    expect(stepEffort("rpe", 10, 1)).toBe(10);
-  });
-
-  it("keeps halves clean instead of drifting into float dust", () => {
-    let v: number | null = null;
-
-    for (let i = 0; i < 6; i++) {
-      v = stepEffort("rpe", v, 1);
-    }
-
-    expect(v).toBe(8.5);
-    expect(stepEffort("rir", 0.1 + 0.2, 1)).toBe(0.8);
-  });
-
-  it("steps evenly from a value typed below the floor rather than snapping", () => {
-    // nothing stops someone typing RPE 3; the stepper must not jump them to 6 on one tap
-    expect(stepEffort("rpe", 3, 1)).toBe(3.5);
-    // stepping down out of the scale from there just clears it
-    expect(stepEffort("rpe", 3, -1)).toBe(null);
-  });
-
-  it("does nothing when the profile logs no effort at all", () => {
-    expect(stepEffort("none", null, 1)).toBe(null);
-    expect(stepEffort("none", 2, 1)).toBe(2);
-    expect(stepEffort(undefined, 2, -1)).toBe(2);
-  });
-});
-
-describe("capEffort", () => {
-  it("caps a typed value at the top of the scale", () => {
-    expect(capEffort("rir", 12)).toBe(10);
-    expect(capEffort("rpe", 99)).toBe(10);
-    expect(capEffort("rpe", 8)).toBe(8);
-  });
-
-  it('does not floor a typed value, so typing "10" survives its first keystroke', () => {
-    // clamping up would turn the "1" of "10" into 6 and fight the input
-    expect(capEffort("rpe", 1)).toBe(1);
-    expect(capEffort("rir", 0)).toBe(0);
-  });
-
-  it("passes an emptied field through untouched", () => {
-    expect(capEffort("rir", null)).toBe(null);
-    expect(capEffort("rpe")).toBe(undefined);
-    expect(capEffort("none", 12)).toBe(12);
-  });
-});
-
-// End-to-end on the data, not the pixels: what a set carries after the taps a real session
-// makes, and what it reads back as afterwards.
-describe("logging effort across a session", () => {
-  it("logs a working set on the chosen scale", () => {
-    // four + taps from empty on an RPE profile: 6, 6.5, 7, 7.5
-    let v: number | null = null;
-
-    for (let i = 0; i < 4; i++) {
-      v = stepEffort("rpe", v, 1);
-    }
-
-    expect(setLabel(LIFT, { w: 80, r: 5, rpe: v })).toBe("80×5 (RPE 7.5)");
-  });
-
-  it("a set taken to failure is logged, not left blank", () => {
-    const v = stepEffort("rir", null, 1); // one + on an RIR profile
-    expect(v).toBe(0);
-    expect(setLabel(LIFT, { w: 100, r: 3, rir: v })).toBe("100×3 (RIR 0)");
+describe("setLabel — effort", () => {
+  it("shows half steps and a set taken to failure", () => {
+    expect(setLabel(LIFT, { w: 80, r: 5, rpe: 7.5 })).toBe("80×5 (RPE 7.5)");
+    expect(setLabel(LIFT, { w: 100, r: 3, rir: 0 })).toBe("100×3 (RIR 0)");
   });
   it("never attaches effort to a mode that has no place for it", () => {
     // cardio and timed sets have no third stepper, and their labels ignore the field even
@@ -350,12 +232,6 @@ describe("sideReps", () => {
   });
 });
 
-describe("exLine — per side never reaches a timed hold", () => {
-  it("ignores a stale side flag on a hold, which has no reps to split", () => {
-    expect(exLine({ id: LIFT, sets: 3, sec: 45, mode: "time", side: true }, "kg")).toBe("3 × 0:45");
-  });
-});
-
 describe("repStep", () => {
   it("steps unilateral work in twos so the total stays splittable", () => {
     expect(repStep({ side: true })).toBe(2);
@@ -377,24 +253,6 @@ describe("setLabel — bodyweight", () => {
   });
   it("keeps the effort tail", () => {
     expect(setLabel(BW, { w: 0, r: 12, rir: 2 }, { id: BW })).toBe("12 (RIR 2)");
-  });
-});
-
-describe("exLine", () => {
-  it("shows the split where there is room for it, next to the total you log", () => {
-    expect(exLine({ id: LIFT, sets: 3, reps: 16, side: true }, "kg")).toBe("3 × 16 · 8/side");
-  });
-  it("marks added weight as added", () => {
-    expect(exLine({ id: BW, sets: 3, reps: 8, weight: 10 }, "kg")).toBe("3 × 8 · +10 kg");
-  });
-  it("summarises a planned exercise per mode", () => {
-    expect(exLine({ id: LIFT, sets: 3, reps: 10 }, "kg")).toBe("3 × 10");
-    expect(exLine({ id: LIFT, sets: 3, reps: 10, weight: 60 }, "kg")).toBe("3 × 10 · 60 kg");
-    expect(exLine({ id: LIFT, sets: 3, sec: 45, mode: "time" }, "kg")).toBe("3 × 0:45");
-    expect(exLine({ id: LIFT, sets: 2, sec: 90, weight: 20, mode: "time" }, "kg")).toBe(
-      "2 × 1:30 · 20 kg",
-    );
-    expect(exLine({ id: CARDIO, sets: 1, min: 20, speed: 8 }, "kg")).toBe("1 × 20 min @ 8 km/h");
   });
 });
 

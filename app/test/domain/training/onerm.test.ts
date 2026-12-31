@@ -1,13 +1,6 @@
 import { requireFixture } from "@test/require-fixture";
 import { describe, it, expect } from "vitest";
-import {
-  estimate1RM,
-  bestSetOf,
-  e1rmSeries,
-  best1RM,
-  is1RMRecord,
-  REP_CAP,
-} from "@/domain/training/onerm";
+import { estimate1RM, bestSetOf, e1rmSeries, best1RM, REP_CAP } from "@/domain/training/onerm";
 
 describe("estimate1RM", () => {
   it("returns the load unchanged for a single rep", () => {
@@ -162,34 +155,5 @@ describe("e1rmSeries / best1RM", () => {
     expect(best1RM(state, "nope")).toBeNull();
     expect(best1RM({ workouts: [] }, "bench")).toBeNull();
     expect(best1RM({}, "bench")).toBeNull();
-  });
-});
-
-describe("is1RMRecord", () => {
-  it("flags a session that beats every previous estimate", () => {
-    const entry = { id: "bench", sets: [{ w: 95, r: 5, done: true }] };
-    const rec = is1RMRecord(state, "bench", entry);
-    expect(rec).toEqual({ est: 110.8, w: 95, r: 5, prev: 105 });
-  });
-
-  it("stays quiet when the session does not beat the record", () => {
-    const at = { id: "bench", sets: [{ w: 90, r: 5, done: true }] };
-    const under = { id: "bench", sets: [{ w: 80, r: 5, done: true }] };
-    expect(is1RMRecord(state, "bench", at)).toBeNull();
-    expect(is1RMRecord(state, "bench", under)).toBeNull();
-  });
-
-  it("counts the first ever estimate as a record", () => {
-    const entry = { id: "deadlift", sets: [{ w: 140, r: 3, done: true }] };
-    const rec = requireFixture(is1RMRecord(state, "deadlift", entry));
-    expect(rec.prev).toBe(0);
-    expect(rec.est).toBe(154);
-  });
-
-  it("says nothing for a timed or unfinished entry", () => {
-    const plank = { id: "plank", sets: [{ sec: 90, done: true }] };
-    const skipped = { id: "bench", sets: [{ w: 200, r: 5, done: false }] };
-    expect(is1RMRecord(state, "plank", plank)).toBeNull();
-    expect(is1RMRecord(state, "bench", skipped)).toBeNull();
   });
 });

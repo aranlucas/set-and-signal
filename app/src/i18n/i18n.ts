@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // Application internationalization bootstrap. The bundled English catalog defines the typed UI
 // contract; other UI languages remain lazy-loaded. Exercise instructions use their own sharded
 // static-data loader so opening one detail never loads a whole locale into i18next.

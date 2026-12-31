@@ -1,4 +1,3 @@
-/* oxlint-disable shadcn/no-inline-styles -- React Native layout uses style arrays and dynamic Material colors. */
 /* oxlint-disable react/only-export-components -- The platform module mirrors the Expo UI compound components and hooks. */
 import {
   Children,

@@ -22,10 +22,6 @@ type Best1RMResult = { est: number; w: number; r: number; d: string; t: number }
 
 type BestValue2 = { est: number; w: number; r: number; d: string; t: number };
 
-type Is1RMRecordProps = { workouts?: WorkoutStub[] };
-
-type Is1RMRecordResult = { est: number; w: number; r: number; prev: number };
-
 // Above this many reps an estimate says more about work capacity than about maximal strength,
 // and the formulas disagree by double digits. Refusing to guess beats printing a fantasy.
 export const REP_CAP = 12;
@@ -172,23 +168,4 @@ export function best1RM(
   }
 
   return best;
-}
-
-// Did this workout beat every estimate that came before it? Used for the finish summary,
-// so it compares against history that does not yet contain `w`.
-export function is1RMRecord(
-  state: Is1RMRecordProps,
-  exId: string,
-  entry: ScorableEntry,
-  formula: string = DEFAULT_FORMULA,
-): Is1RMRecordResult | null {
-  const now = bestSetOf(entry, formula);
-
-  if (!now) {
-    return null;
-  }
-
-  const prev = best1RM(state, exId, formula);
-
-  return !prev || now.est > prev.est ? { ...now, prev: prev ? prev.est : 0 } : null;
 }

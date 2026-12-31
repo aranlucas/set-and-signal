@@ -23,10 +23,6 @@ export const defaultPlateInventory = (): PlateInventory => ({
   lb: LB_PLATES.map(() => 4),
 });
 
-export function validPlateInventory(value: unknown): value is PlateInventory {
-  return PlateInventorySchema.safeParse(value).success;
-}
-
 export interface PlateOption {
   perSide: { weight: number; count: number }[];
   loaded: number;

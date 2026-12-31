@@ -55,8 +55,6 @@ type OutValue = { w: number; t: number | null; u: "" | Unit };
 
 type ParseImportProps = { unit?: Unit };
 
-/* ----------------------------------------------------------------- results ---- */
-
 /** A parsed timestamp: iso date plus optional time-of-day in epoch-ms offsets. */
 export interface When {
   d: IsoDate;
@@ -101,8 +99,6 @@ export type WeightsImport =
     };
 
 export type ParseResult = WorkoutsImport | WeightsImport;
-
-/* ----------------------------------------------------------------- CSV ---- */
 
 /**
  * A real CSV reader: quoted fields, embedded commas and newlines, doubled quotes, BOM
@@ -238,8 +234,6 @@ export function detectSource(header: string[]): string | null {
 
   return null;
 }
-
-/* ------------------------------------------------------ exercise matching -- */
 
 // Other apps bolt qualifiers onto names — Hevy writes "Leg Press (Machine)", Strong
 // "Snatch (Barbell)", FitNotes "Lat Pulldown (Pulley)" — while the dataset writes
@@ -493,8 +487,6 @@ const CATEGORY_BP = new Map<string, string>(
   } satisfies Record<string, string>),
 );
 
-/* ----------------------------------------------------------- conversion --- */
-
 const textValue = validation.parser(
   validation.fallback(
     validation.union([
@@ -666,8 +658,6 @@ const KM = new Map<string, number>(
 
 const toKm = (v: string | undefined, unit: string | undefined) =>
   num(v) * (KM.get(textValue(unit).toLowerCase().trim()) ?? 1);
-
-/* --------------------------------------------------------------- parse ---- */
 
 // Rows in flight carry the row's own weight unit (`u`) into the conversion pass below;
 // it never reaches the stored set.
@@ -967,8 +957,6 @@ export function parseWorkoutCSV(
   };
 }
 
-/* ------------------------------------------------------- body weight ------ */
-
 /**
  * Body-weight history from Apple Health, or any CSV with a date and a weight.
  *
@@ -1104,8 +1092,6 @@ export function parseImport(text: unknown, opts?: ParseImportProps): ParseResult
 
   return "error" in asWeights ? asWorkouts : asWeights;
 }
-
-/* --------------------------------------------------------------- merge ---- */
 
 type ParsedWorkouts = Extract<WorkoutsImport, { kind: "workouts" }>;
 

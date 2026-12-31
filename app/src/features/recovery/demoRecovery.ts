@@ -1,7 +1,7 @@
 // Example values for the offline demo, which has no Garmin connection. The page labels them as
 // example data. They follow the calendar only, never the demo's workouts, so the demo cannot
 // suggest that training moved them.
-import type { RecoveryRange } from "@/features/garmin/garmin-queries";
+import type { RecoveryRange } from "@/features/garmin/recovery";
 import type { IsoDate } from "@/shared/lib/types";
 
 const wave = (day: number, seed: number) =>

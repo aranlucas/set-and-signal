@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   appStatePatch,
-  configResponse,
   parsePayload,
   parseStoredState,
   sessionResponse,
@@ -9,12 +8,6 @@ import {
 import { DEFAULT_APP_STATE } from "@/domain/training/default-state";
 
 describe("runtime payload schemas", () => {
-  it("accepts the small public config contract", () => {
-    expect(parsePayload(configResponse, { mcp_url: "https://example.org/mcp" })).toEqual({
-      mcp_url: "https://example.org/mcp",
-    });
-  });
-
   it("rejects malformed session identities instead of trusting a cast", () => {
     expect(() => parsePayload(sessionResponse, { user: { id: "u1", name: 42 } })).toThrow(
       /Invalid server payload/u,

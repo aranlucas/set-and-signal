@@ -2,9 +2,6 @@
 /* oxlint-disable promise/no-nesting, typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-return -- served as written, outside any tsconfig, so worker globals have no types here */
 const CACHE = "set-and-signal-rt-v1";
 
-// Holds the note useWorkoutTimer.ts leaves about the set after the current rest.
-const REST_CACHE = "set-and-signal-rest";
-
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
@@ -15,7 +12,7 @@ self.addEventListener("activate", (event) => {
         const deletions = [];
 
         for (const cacheName of cacheNames) {
-          if (cacheName !== CACHE && cacheName !== REST_CACHE) {
+          if (cacheName !== CACHE) {
             deletions.push(caches.delete(cacheName));
           }
         }
@@ -26,31 +23,9 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// The next set, if this device is the one resting: the note has to belong to a
-// rest that ends about now, and is used once.
-async function nextSetBody() {
-  try {
-    const cache = await caches.open(REST_CACHE);
-    const response = await cache.match("/next-set");
-    const { endsAt, until, body } = await response.json();
-
-    if (Date.now() < endsAt - 5_000 || Date.now() > until) {
-      return "";
-    }
-
-    await cache.delete("/next-set");
-
-    return body;
-  } catch {
-    return "";
-  }
-}
-
 async function show(notification) {
-  const nextSet = notification.tag === "rest-timer" ? await nextSetBody() : "";
-
   await self.registration.showNotification(notification.title || "Set & Signal", {
-    body: nextSet || notification.body || "",
+    body: notification.body || "",
     icon: "icon-512.png",
     badge: "icon-180.png",
     tag: notification.tag || "set-and-signal",

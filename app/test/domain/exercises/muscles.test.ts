@@ -1,26 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { exerciseMuscleSnapshot, loadOfWorkouts, musclesOf } from "@/domain/exercises/muscles";
+import { exerciseMuscleSnapshot, musclesOf } from "@/domain/exercises/muscles";
 
-describe("workout muscle load", () => {
-  it("ignores completed warm-up sets", () => {
-    const load = loadOfWorkouts([
-      {
-        entries: [
-          {
-            id: "deleted-custom",
-            muscleSnapshot: { muscleWeights: { chest: 1 } },
-            sets: [
-              { done: true, w: 20, r: 8, wu: true },
-              { done: true, w: 60, r: 8 },
-            ],
-          },
-        ],
-      },
-    ]);
-
-    expect(load).toEqual({ chest: 1 });
-  });
-
+describe("exerciseMuscleSnapshot", () => {
   it("creates a durable snapshot for a custom body-part exercise", () => {
     const snapshot = exerciseMuscleSnapshot({
       n: "Paused squat",

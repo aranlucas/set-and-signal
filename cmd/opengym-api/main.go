@@ -33,10 +33,6 @@ import (
 	"github.com/aranlucas/set-and-signal/internal/store"
 )
 
-// challengesSweep is how often expired WebAuthn challenge rows are pruned;
-// upstream's in-memory map vanished on restart, the table needs a janitor.
-const challengesSweep = 10 * time.Minute
-
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("api: ")
@@ -164,21 +160,6 @@ func wire(cfg config.Config) (*app, error) {
 func (a *app) runBackground(ctx context.Context) {
 	go a.presence.RunJanitor(ctx)
 	go a.push.RunReminderLoop(ctx, userNow)
-	go func() {
-		ticks := time.Tick(challengesSweep)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticks:
-				now := time.Now().Unix()
-				if err := a.st.CleanExpiredChallenges(now); err != nil {
-					log.Printf("challenge sweep: %v", err)
-				}
-
-			}
-		}
-	}()
 }
 
 // userNow resolves "now" in an arbitrary IANA zone — each user's reminder

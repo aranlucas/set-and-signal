@@ -124,16 +124,3 @@ export function workoutsToCsv(
 }
 
 const fmtSpeed = (speed?: number) => (speed ? `${speed} km/h` : "");
-
-/** Filename-safe download of the export; returns the CSV too so callers can share it. */
-export function buildExport(
-  state: Pick<AppState, "unit" | "workouts">,
-  nameOf: (id: string) => string,
-) {
-  return {
-    csv: workoutsToCsv(state, nameOf),
-    filename: "set-and-signal-workouts-" + todaySafe() + ".csv",
-  };
-}
-
-const todaySafe = (): string => new Date().toISOString().slice(0, 10);
