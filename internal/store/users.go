@@ -70,27 +70,6 @@ func (s *Store) EnsureSharedUser(subject, name string) error {
 	return nil
 }
 
-// UpsertUser inserts the user or refreshes every field on id conflict —
-// import/replay paths stay idempotent.
-func (s *Store) UpsertUser(u User) error {
-	if _, err := s.DB.Exec(
-		`INSERT INTO users (id, name, created, disabled, sv, admin, invited_by, last_reminder)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(id) DO UPDATE SET
-		   name = excluded.name,
-		   created = excluded.created,
-		   disabled = excluded.disabled,
-		   sv = excluded.sv,
-		   admin = excluded.admin,
-		   invited_by = excluded.invited_by,
-		   last_reminder = excluded.last_reminder`,
-		u.ID, u.Name, u.Created, b2i(u.Disabled), u.SV, b2i(u.Admin), u.InvitedBy, u.LastReminder,
-	); err != nil {
-		return fmt.Errorf("store: upsert user %s: %w", u.ID, err)
-	}
-	return nil
-}
-
 // UserByID returns nil, nil when no user has that id.
 func (s *Store) UserByID(id string) (*User, error) {
 	row := s.DB.QueryRow(

@@ -746,17 +746,3 @@ func isLoadedRepsExercise(cfg MCPExConfig) bool {
 	}
 	return !isBodyweightConfig(pc)
 }
-func stringPointerValue(v *string) string {
-	if v == nil {
-		return ""
-	}
-	return *v
-}
-
-func floatPointerValue(v *float64) float64 {
-	if v == nil {
-		return 0
-	}
-	return *v
-}
-func boolPointerValue(v *bool) bool { return v != nil && *v }
