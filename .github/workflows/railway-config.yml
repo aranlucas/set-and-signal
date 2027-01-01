@@ -8,9 +8,6 @@ on:
       - reopened
       - ready_for_review
       - closed
-    paths:
-      - ".railway/**"
-      - ".github/workflows/railway-config.yml"
 
 permissions:
   contents: read
@@ -20,10 +17,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Start the workflow on every PR update so concurrency can cancel stale runs.
+  changed-files:
+    name: Check railway config paths
+    if: >-
+      github.event.pull_request.draft != true &&
+      (github.event.action != 'closed' || github.event.pull_request.merged)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: read
+    outputs:
+      relevant: ${{ steps.filter.outputs.relevant }}
+    steps:
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            relevant:
+              - '.railway/**'
+              - '.github/workflows/railway-config.yml'
+
   check:
     name: Check Railway declaration
-    if: ${{ github.event.action != 'closed' && github.event.pull_request.draft !=
-      true }}
+    needs: changed-files
+    if: >-
+      github.event.action != 'closed' && github.event.pull_request.draft != true &&
+      needs.changed-files.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -67,9 +87,10 @@ jobs:
           package-manager: none
 
   apply:
-    if: ${{ github.event.action == 'closed' && github.event.pull_request.merged &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.draft != true }}
+    needs: changed-files
+    if: >-
+      github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft != true &&
+      needs.changed-files.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

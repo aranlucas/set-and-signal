@@ -13,13 +13,6 @@ on:
       - ".github/workflows/consolidated-apps.yml"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "app/**"
-      - "packages/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/consolidated-apps.yml"
 
 permissions:
   contents: read
@@ -29,8 +22,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Start the workflow on every PR update so concurrency can cancel stale runs.
+  changed-files:
+    name: Check consolidated apps paths
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: read
+    outputs:
+      relevant: ${{ steps.filter.outputs.relevant }}
+    steps:
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            relevant:
+              - 'app/**'
+              - 'packages/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.github/workflows/consolidated-apps.yml'
+
   check:
-    if: ${{ github.event.pull_request.draft != true }}
+    needs: changed-files
+    if: >-
+      github.event.pull_request.draft != true &&
+      !cancelled() &&
+      (github.event_name != 'pull_request' || needs.changed-files.outputs.relevant == 'true')
     name: ${{ matrix.app }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
