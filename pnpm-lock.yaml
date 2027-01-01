@@ -331,8 +331,8 @@ importers:
         specifier: 0.88.2
         version: 0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1)
       react-native-health-connect:
-        specifier: 5.0.0
-        version: 5.0.0(@expo/config-plugins@58.0.15(supports-color@8.1.1)(typescript@6.0.3))(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+        specifier: 6.0.0
+        version: 6.0.0(@expo/config-plugins@58.0.15(supports-color@8.1.1)(typescript@6.0.3))(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       react-native-nitro-modules:
         specifier: 0.37.2
         version: 0.37.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -4756,14 +4756,14 @@ packages:
   react-is@18.3.1:
     resolution: {integrity: sha512-/LLMVyas0ljjAtoYiPqYiL8VWXzUUdThrmU5+n20DZv+a+ClRoevUzw5JxU+Ieh5/c87ytoTBV9G1FiKfNJdmg==}
 
-  react-native-health-connect@5.0.0:
-    resolution: {integrity: sha512-SH2Kk1VTzl2ZHJISBtE2f6hkYc6tiRP82mIL31pFnr/vlA2SMOl19auw6lhREQuvlZ11NqBbkIp5GzR3Zo1okw==}
+  react-native-health-connect@6.0.0:
+    resolution: {integrity: sha512-LmM3zlwR7dKaT6k39w7HkrZy+RtD5o2F+hEmc0RodTYzGvDBh+O2QXWdDryLETwDQVWb7Z22VQGB4eu6dcQx+w==}
     engines: {node: '>= 16.0.0'}
     peerDependencies:
       '@expo/config-plugins': '>= 6.0.2'
       expo: '*'
       react: '*'
-      react-native: '*'
+      react-native: '>=0.89.0'
     peerDependenciesMeta:
       '@expo/config-plugins':
         optional: true
@@ -9548,7 +9548,7 @@ snapshots:
 
   react-is@18.3.1: {}
 
-  react-native-health-connect@5.0.0(@expo/config-plugins@58.0.15(supports-color@8.1.1)(typescript@6.0.3))(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+  react-native-health-connect@6.0.0(@expo/config-plugins@58.0.15(supports-color@8.1.1)(typescript@6.0.3))(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
     dependencies:
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1)
