@@ -133,3 +133,20 @@ func TestAddRemoveDaySessionTools(t *testing.T) {
 		t.Fatalf("remove_day_session = %#v err=%v", removed, err)
 	}
 }
+
+// An assistant that reads a routine and sends it back must not strip the
+// multi-week program and set styles configured in the app.
+func TestRoutineUpsertKeepsProgramSettings(t *testing.T) {
+	e := newTestEnv(t)
+	resp, body := e.post("/api/routine", `{"routine":{"id":"r","name":"Strength","note":"Belt on","ex":[{"id":"0043","sets":3,"reps":5,"program":"531","trainingMax":120,"failure":"last","cue":"Brace","backups":["0739"]},{"id":"0025","sets":3,"reps":5,"backoff":80,"backoffReps":8}]}}`, "cookie")
+	wantOK(t, resp, body)
+	routine := e.getState("cookie")["routines"].([]any)[0].(map[string]any)
+	squat, bench := routine["ex"].([]any)[0].(map[string]any), routine["ex"].([]any)[1].(map[string]any)
+	if routine["note"] != "Belt on" || squat["program"] != "531" || squat["trainingMax"] != 120.0 || squat["failure"] != "last" || squat["cue"] != "Brace" || len(squat["backups"].([]any)) != 1 || bench["backoff"] != 80.0 || bench["backoffReps"] != 8.0 {
+		t.Fatalf("program settings lost: %v", routine)
+	}
+	resp, _ = e.post("/api/routine", `{"routine":{"id":"r","name":"Strength","ex":[{"id":"0043","program":"yearly"}]}}`, "cookie")
+	if resp.StatusCode != 400 {
+		t.Fatalf("unknown program = %d, want 400", resp.StatusCode)
+	}
+}

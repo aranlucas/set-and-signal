@@ -75,7 +75,7 @@ func normalizeRoutine(input training.MCPRoutineInput) (training.MCPRoutine, erro
 	if err := validation.Struct(input); err != nil {
 		return training.MCPRoutine{}, err
 	}
-	routine := training.MCPRoutine{ID: id, Name: input.Name, Emoji: inputString(input.Emoji), Prog: input.Prog, Ex: input.Ex}
+	routine := training.MCPRoutine{ID: id, Name: input.Name, Emoji: inputString(input.Emoji), Note: input.Note, Prog: input.Prog, Ex: input.Ex}
 	if routine.Ex == nil {
 		routine.Ex = []training.MCPExConfig{}
 	}
@@ -85,7 +85,7 @@ func normalizeRoutine(input training.MCPRoutineInput) (training.MCPRoutine, erro
 		if entry.Sets == nil {
 			entry.Sets = new(training.DefaultExerciseSets(*entry))
 		}
-		for _, field := range []**float64{&entry.Sets, &entry.Reps, &entry.Weight, &entry.Sec, &entry.Min, &entry.Speed, &entry.Inc, &entry.RepsMin, &entry.RepsMax} {
+		for _, field := range []**float64{&entry.Sets, &entry.Reps, &entry.Weight, &entry.Sec, &entry.Min, &entry.Speed, &entry.Inc, &entry.RepsMin, &entry.RepsMax, &entry.TrainingMax, &entry.MaxSets, &entry.Backoff, &entry.BackoffReps} {
 			if *field != nil {
 				*field = new(roundHundredths(**field))
 			}
@@ -188,7 +188,7 @@ func (s *Server) mutateTypedProgram(uid string, prepared typedPreparedProgram, r
 func routinesToInput(routines []training.MCPRoutine) []training.MCPRoutineInput {
 	out := make([]training.MCPRoutineInput, 0, len(routines))
 	for _, routine := range routines {
-		input := training.MCPRoutineInput{ID: new(routine.ID), Name: routine.Name, Emoji: new(routine.Emoji), Ex: slices.Clone(routine.Ex)}
+		input := training.MCPRoutineInput{ID: new(routine.ID), Name: routine.Name, Emoji: new(routine.Emoji), Note: routine.Note, Ex: slices.Clone(routine.Ex)}
 		if routine.Prog != nil {
 			input.Prog = new(*routine.Prog)
 		}

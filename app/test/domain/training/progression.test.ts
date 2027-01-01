@@ -504,6 +504,13 @@ describe("double progression", () => {
 });
 
 describe("double progression across cycles", () => {
+  it("adds load when the top set of a back-off exercise reaches the top of the range", () => {
+    const cfg: ExConfig = { id: LIFT, sets: 3, reps: 10, weight: 40, prog: "double", backoff: 80 };
+    const p = nextPrescription(hist(LIFT, [[40, 10, 8, 8]], cfg), cfg);
+
+    expect(p).toMatchObject({ kind: "up", weight: 42.5, reps: 8 });
+  });
+
   // Protects the 8..10 range: after a load jump the aim drops to 8, and hitting 8 again must
   // build reps toward 10 instead of adding load a second time.
   it("keeps the top of the range after a load jump and only adds load at the top again", () => {

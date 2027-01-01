@@ -436,9 +436,11 @@ export function nextPrescription(
     const bottom = Math.min(cfg.repsMin || Math.max(1, top - 2), top);
 
     // Weight goes up only when every set reached the top of the range, not merely the aim.
+    // With back-off sets only the top set is judged, so it alone earns the increase.
+    const judgedSets = cfg.backoff ? 1 : Math.max(1, cfg.sets || 1);
+
     const hitTop =
-      (last.reps?.length ?? 0) >= Math.max(1, cfg.sets || 1) &&
-      (last.reps ?? []).every((count) => count >= top);
+      (last.reps?.length ?? 0) >= judgedSets && (last.reps ?? []).every((count) => count >= top);
 
     if (hitTop) {
       return {

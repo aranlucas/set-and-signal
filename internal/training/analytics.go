@@ -355,6 +355,9 @@ func workoutInWindow(workout MCPWorkout, asOf string, days int) bool {
 // NextProgression ports the policy decision in app/src/domain/training/progression.ts.
 // It is intentionally a pure read: no counters or prescriptions are persisted.
 func NextProgression(st TrainingData, cfg MCPExConfig, routine MCPRoutine) MCPProgression {
+	if cfg.Program != nil {
+		return progressionResult("off", "off", "Follows its multi-week program; the app sets the loads when the session starts.")
+	}
 	if isFivefoldPolicy(cfg, routine) {
 		out := progressionResult("fivefold", "hold", "Saved 5×5 target; skipped sets do not add misses.")
 		out.Weight = clonePtr(cfg.Weight)
@@ -378,6 +381,7 @@ type progressionConfig struct {
 	id, mode, prog          string
 	sets, reps, weight, sec float64
 	inc, repsMin, repsMax   float64
+	backoff                 float64
 	side                    bool
 	bodyweight              *bool // nil: unset, so the catalog equipment decides
 }
@@ -387,7 +391,7 @@ func progressionConfigFromMCP(cfg MCPExConfig) progressionConfig {
 		id: cfg.ID, mode: Deref(cfg.Mode), prog: Deref(cfg.Prog),
 		sets: Deref(cfg.Sets), reps: Deref(cfg.Reps), weight: Deref(cfg.Weight),
 		sec: Deref(cfg.Sec), inc: Deref(cfg.Inc), repsMin: Deref(cfg.RepsMin),
-		repsMax: Deref(cfg.RepsMax), side: Deref(cfg.Side),
+		repsMax: Deref(cfg.RepsMax), side: Deref(cfg.Side), backoff: Deref(cfg.Backoff),
 		bodyweight: cfg.Bodyweight,
 	}
 }
@@ -488,14 +492,11 @@ func nextProgressionTyped(st TrainingData, cfg progressionConfig, routinePolicy 
 			return out
 		}
 		if top := cfg.repsMax; top > 0 && goal >= top {
-			sets := max(1, cfg.sets)
-			if sets < float64(last.count) {
-				sets = float64(last.count)
-			}
-			sets++
-			bottom := max(1, min(cfg.reps, top))
-			if bottom == 1 && cfg.reps == 0 {
-				bottom = top
+			bottom := max(1, min(cmp.Or(cfg.repsMin, cfg.reps, top), top))
+			sets := max(1, cmp.Or(cfg.sets, float64(last.count))) + 1
+			// The app may already have added this session's set before uploading it.
+			if cfg.sets == float64(last.count+1) && cfg.reps == bottom {
+				sets = cfg.sets
 			}
 			if sets <= 6 {
 				out := progressionResult(policy, "up", "Top of the rep range — add a set and reset reps.")
@@ -521,13 +522,8 @@ func nextProgressionTyped(st TrainingData, cfg progressionConfig, routinePolicy 
 		return out
 	}
 	if policy == "double" {
-		top := cfg.reps
-		if top == 0 {
-			top = last.goal
-		}
-		if top == 0 {
-			top = 10
-		}
+		// reps is the current aim; repsMax remembers the top once the aim is below it.
+		top := max(cfg.repsMax, cmp.Or(cfg.reps, last.goal, 10))
 		bottom := cfg.repsMin
 		if bottom == 0 {
 			bottom = max(1, top-2)
@@ -535,7 +531,11 @@ func nextProgressionTyped(st TrainingData, cfg progressionConfig, routinePolicy 
 		if bottom > top {
 			bottom = top
 		}
-		if last.ok {
+		judged := max(1, cfg.sets)
+		if cfg.backoff > 0 {
+			judged = 1
+		}
+		if float64(last.count) >= judged && last.low >= top {
 			out := progressionResult(policy, "up", "Top of the rep range in every set — add weight.")
 			out.Weight, out.Reps = new(analyticsSnap(last.weight+step, step)), new(bottom)
 			return out
@@ -597,8 +597,15 @@ func progressionSessions(st TrainingData, id string, cfg progressionConfig) []pr
 			if planned == 0 {
 				planned = float64(len(working))
 			}
-			enough := float64(len(working)) >= planned
 			weight := sessionWorkingWeight(entry, cfg)
+			if target.backoff > 0 {
+				// Back-off sets are lighter by design, so only the top set is judged.
+				working, planned, weight = working[:min(1, len(working))], 1, 0
+				if len(working) > 0 {
+					weight = Deref(working[0].W)
+				}
+			}
+			enough := float64(len(working)) >= planned
 			if mode == "time" {
 				goal := target.sec
 				held := make([]float64, len(working))
@@ -679,8 +686,9 @@ func analyticsRepStep(cfg progressionConfig) float64 {
 	return 1
 }
 
+// analyticsSnap keeps hundredths: 1.25 kg steps are loadable with fractional plates.
 func analyticsSnap(v, step float64) float64 {
-	return roundTenth(math.Round(v/step) * step)
+	return math.Round(math.Round(v/step)*step*100) / 100
 }
 
 func analyticsDeload(v, step float64) float64 {
