@@ -45,6 +45,16 @@ type MCPExConfig struct {
 	RepsMin    *float64             `json:"repsMin,omitzero" jsonschema:"minimum repetitions for double progression" validate:"omitempty,gte=1,lte=500"`
 	RepsMax    *float64             `json:"repsMax,omitzero" jsonschema:"maximum repetitions for double progression" validate:"omitempty,gte=1,lte=500"`
 	Sg         *string              `json:"sg,omitempty" jsonschema:"superset group id" validate:"omitempty,max=40"`
+
+	// Multi-week programs and set styles. The app computes their sessions.
+	Cue         *string  `json:"cue,omitempty" jsonschema:"short technique reminder shown while training" validate:"omitempty,max=5000"`
+	Backups     []string `json:"backups,omitempty" jsonschema:"exercise ids to swap in when equipment is unavailable" validate:"omitempty,max=30,dive,required,max=200"`
+	Program     *string  `json:"program,omitempty" jsonschema:"multi-week program that sets each session's loads: 531, block or triple" validate:"omitempty,oneof=531 block triple"`
+	TrainingMax *float64 `json:"trainingMax,omitzero" jsonschema:"training max for 531 and block programs in the profile unit" validate:"omitempty,gte=0,lte=10000"`
+	MaxSets     *float64 `json:"maxSets,omitzero" jsonschema:"most sets a triple program builds to" validate:"omitempty,gte=0,lte=12"`
+	Backoff     *float64 `json:"backoff,omitzero" jsonschema:"load of the sets after the first, as a percentage of it" validate:"omitempty,gte=0,lte=100"`
+	BackoffReps *float64 `json:"backoffReps,omitzero" jsonschema:"repetitions for each back-off set" validate:"omitempty,gte=0,lte=500"`
+	Failure     *string  `json:"failure,omitempty" jsonschema:"sets taken to as many reps as possible: last or all" validate:"omitempty,oneof=last all"`
 }
 
 // MCPExConfigInput shares the planned exercise fields and validation rules.
@@ -54,6 +64,7 @@ type MCPRoutine struct {
 	ID          string          `json:"id"`
 	Name        string          `json:"name"`
 	Emoji       string          `json:"emoji"`
+	Note        *string         `json:"note,omitempty"`
 	Prog        *string         `json:"prog,omitempty"`
 	Ex          []MCPExConfig   `json:"ex"`
 	SessionPlan *MCPSessionPlan `json:"sessionPlan,omitempty"`
@@ -79,6 +90,7 @@ type MCPRoutineInput struct {
 	ID    *string            `json:"id,omitempty" jsonschema:"stable routine id; generated from name when omitted" validate:"omitempty,min=1,max=40"`
 	Name  string             `json:"name" jsonschema:"human-readable routine name" validate:"required,max=60"`
 	Emoji *string            `json:"emoji,omitempty" jsonschema:"optional routine icon key" validate:"omitempty,max=24"`
+	Note  *string            `json:"note,omitempty" jsonschema:"optional instructions shown with the routine" validate:"omitempty,max=5000"`
 	Prog  *string            `json:"prog,omitempty" jsonschema:"default progression policy for the routine" validate:"omitempty,oneof=off linear greyskull double time fivefold"`
 	Ex    []MCPExConfigInput `json:"ex,omitempty" jsonschema:"ordered planned exercises" validate:"max=30,dive"`
 }
@@ -97,6 +109,8 @@ type MCPLoggedSet struct {
 	RIR            *float64 `json:"rir,omitzero" jsonschema:"repetitions in reserve"`
 	RPE            *float64 `json:"rpe,omitzero" jsonschema:"rating of perceived exertion"`
 	WU             *bool    `json:"wu,omitzero" jsonschema:"whether this was a warm-up set"`
+	Left           *float64 `json:"left,omitzero" jsonschema:"repetitions of r performed on the left side"`
+	AMRAP          *bool    `json:"amrap,omitzero" jsonschema:"whether the set called for as many reps as possible"`
 }
 
 // MCPMuscleSnapshot retains custom-exercise metadata after the exercise is deleted.

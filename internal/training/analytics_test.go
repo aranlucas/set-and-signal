@@ -83,6 +83,10 @@ func TestNextProgressionPortsLinearAndDoublePolicies(t *testing.T) {
 	if linear.Kind != "up" || linear.Weight == nil || *linear.Weight != 82.5 || linear.Policy != "linear" {
 		t.Fatalf("linear = %#v", linear)
 	}
+	// Load goes up only once every set reaches the top of the range, like the app.
+	for i := range state.Workouts[0].Entries[0].Sets {
+		state.Workouts[0].Entries[0].Sets[i].R = new(10.0)
+	}
 	double := NextProgression(state, MCPExConfig{ID: "bench", Sets: new(3.0), Reps: new(10.0), RepsMin: new(8.0), Prog: new("double")}, MCPRoutine{})
 	if double.Kind != "up" || double.Weight == nil || *double.Weight != 82.5 || double.Reps == nil || *double.Reps != 8.0 {
 		t.Fatalf("double = %#v", double)

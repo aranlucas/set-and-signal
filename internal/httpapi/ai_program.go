@@ -92,7 +92,7 @@ func programData(input programRequest, view training.TrainingData) (programConte
 							}
 						}
 					}
-					entry.Fivefold = nil
+					entry.Fivefold, entry.Cue = nil, nil
 					d.Reference = append(d.Reference, entry)
 				}
 				break

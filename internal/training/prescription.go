@@ -1,6 +1,7 @@
 package training
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -18,12 +19,15 @@ func cloneExConfig(cfg MCPExConfig) MCPExConfig {
 		Min: clonePtr(cfg.Min), Speed: clonePtr(cfg.Speed), Bodyweight: clonePtr(cfg.Bodyweight),
 		Side: clonePtr(cfg.Side), Prog: clonePtr(cfg.Prog), Inc: clonePtr(cfg.Inc),
 		RepsMin: clonePtr(cfg.RepsMin), RepsMax: clonePtr(cfg.RepsMax), Sg: clonePtr(cfg.Sg),
+		Cue: clonePtr(cfg.Cue), Backups: slices.Clone(cfg.Backups), Program: clonePtr(cfg.Program),
+		TrainingMax: clonePtr(cfg.TrainingMax), MaxSets: clonePtr(cfg.MaxSets),
+		Backoff: clonePtr(cfg.Backoff), BackoffReps: clonePtr(cfg.BackoffReps), Failure: clonePtr(cfg.Failure),
 	}
 }
 
 func cloneRoutine(routine MCPRoutine) MCPRoutine {
 	out := MCPRoutine{
-		ID: routine.ID, Name: routine.Name, Emoji: routine.Emoji, Prog: clonePtr(routine.Prog),
+		ID: routine.ID, Name: routine.Name, Emoji: routine.Emoji, Note: clonePtr(routine.Note), Prog: clonePtr(routine.Prog),
 		Ex: make([]MCPExConfig, len(routine.Ex)), SessionPlan: cloneSessionPlan(routine.SessionPlan),
 	}
 	for i, cfg := range routine.Ex {
@@ -58,6 +62,13 @@ func applyProgressionToConfig(cfg MCPExConfig, prescription MCPProgression) MCPE
 		out.Weight = clonePtr(prescription.Weight)
 	}
 	if prescription.Reps != nil {
+		// The aim can move below the range it came from, so keep both ends of it.
+		if prescription.Policy == "double" {
+			out.RepsMax = new(max(Deref(cfg.RepsMax), Deref(cfg.Reps), *prescription.Reps))
+		}
+		if isBodyweightConfig(progressionConfigFromMCP(cfg)) && Deref(cfg.RepsMax) > 0 && Deref(prescription.Weight) == 0 && cfg.RepsMin == nil {
+			out.RepsMin = clonePtr(cmp.Or(cfg.Reps, prescription.Reps))
+		}
 		out.Reps = clonePtr(prescription.Reps)
 	}
 	if prescription.Sets != nil {
@@ -88,7 +99,11 @@ func lastLoggedWorkingWeight(view TrainingData, exerciseID string) float64 {
 
 func fillConfigWeight(view TrainingData, cfg MCPExConfig, prescription MCPProgression) MCPExConfig {
 	out := applyProgressionToConfig(cfg, prescription)
-	if Deref(out.Weight) > 0 {
+	if Deref(out.Weight) > 0 || cfg.Program != nil {
+		return out
+	}
+	// A bodyweight target of 0 is a decision, not a missing load.
+	if prescription.Weight != nil && isBodyweightConfig(progressionConfigFromMCP(cfg)) {
 		return out
 	}
 	if last := lastLoggedWorkingWeight(view, cfg.ID); last > 0 {
@@ -156,6 +171,10 @@ func findRoutineExercise(data *TrainingData, routineID, exerciseID string) (int,
 // are left alone.
 func persistRoutineWorkingWeights(data *TrainingData, workout MCPWorkout) {
 	persistExWeightHints(data, workout)
+	// An adapted session keeps the fixed targets that were accepted for it.
+	if workout.SessionPlan != nil {
+		return
+	}
 	routineID := Deref(workout.RoutineID)
 	for _, entry := range workout.Entries {
 		ri, ei, ok := findRoutineExercise(data, routineID, entry.ID)
@@ -163,6 +182,9 @@ func persistRoutineWorkingWeights(data *TrainingData, workout MCPWorkout) {
 			continue
 		}
 		cfg := data.Routines[ri].Ex[ei]
+		if cfg.Program != nil {
+			continue
+		}
 		if isFivefoldPolicy(cfg, data.Routines[ri]) {
 			if slices.Contains(workout.ProgressionApplied, entry.ID) {
 				continue

@@ -235,13 +235,22 @@ func mergeTrainingData(raw jsontext.Value, data TrainingData) (jsontext.Value, e
 	if err != nil {
 		return nil, err
 	}
-	encoded, err := json.Marshal(data)
+	encoded, err := json.Marshal(data, json.Deterministic(true))
 	if err != nil {
 		return nil, err
 	}
 	var known map[string]jsontext.Value
 	if err := json.Unmarshal(encoded, &known); err != nil {
 		return nil, err
+	}
+	for key, keep := range map[string]func(stored, encoded jsontext.Value) (jsontext.Value, error){
+		"routines": keepUnchanged[MCPRoutine], "workouts": keepUnchanged[MCPWorkout], "customEx": keepUnchanged[MCPCustomExercise],
+	} {
+		if stored, exists := doc[key]; exists && stored.Kind() == '[' {
+			if known[key], err = keep(stored, known[key]); err != nil {
+				return nil, err
+			}
+		}
 	}
 	// Normalized defaults are for readers. Creating absent records on a
 	// workout finalization would conflict with the next queued plan edit,
@@ -259,6 +268,34 @@ func mergeTrainingData(raw jsontext.Value, data TrainingData) (jsontext.Value, e
 	}
 	maps.Copy(doc, known)
 	return json.Marshal(doc)
+}
+
+// keepUnchanged returns encoded with every record the mutation left alone in its
+// stored form. Each record syncs separately, so re-encoding an untouched one
+// would drop fields this graph does not model and conflict with queued app edits.
+func keepUnchanged[T any](stored, encoded jsontext.Value) (jsontext.Value, error) {
+	var before, after []jsontext.Value
+	if err := errors.Join(json.Unmarshal(stored, &before), json.Unmarshal(encoded, &after)); err != nil {
+		return nil, err
+	}
+	original := make(map[string]jsontext.Value, len(before))
+	for _, raw := range before {
+		var record T
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return nil, err
+		}
+		typed, err := json.Marshal(record, json.Deterministic(true))
+		if err != nil {
+			return nil, err
+		}
+		original[string(typed)] = raw
+	}
+	for i, record := range after {
+		if raw, ok := original[string(record)]; ok {
+			after[i] = raw
+		}
+	}
+	return json.Marshal(after)
 }
 
 // Derive ownership from the persisted type so clearing a newly added optional
